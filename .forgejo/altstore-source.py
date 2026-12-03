@@ -39,6 +39,7 @@ p.add_argument("--build", required=True)
 p.add_argument("--download-url", required=True, help="where the .ipa will be")
 p.add_argument("--icon-url", required=True)
 p.add_argument("--source-url", required=True)
+p.add_argument("--source-icon-url", help="the source's own icon: Quine's logo")
 p.add_argument("--notes", default="")
 a = p.parse_args()
 
@@ -102,5 +103,8 @@ if a.existing and os.path.exists(a.existing) and os.path.getsize(a.existing):
 apps.append(app)
 apps.sort(key=lambda x: x["name"].lower())
 
-json.dump({**SOURCE, "sourceURL": a.source_url, "apps": apps, "news": []}, sys.stdout, indent=2)
+source = {**SOURCE, "sourceURL": a.source_url}
+if a.source_icon_url:
+    source["iconURL"] = a.source_icon_url
+json.dump({**source, "apps": apps, "news": []}, sys.stdout, indent=2)
 print()

@@ -16,13 +16,16 @@
 # repos' release files from the forge, itself tailnet-only.) New builds
 # then show up as updates.
 #
+# The source's own icon is Quine's logo (.forgejo/quine-icon.png, uploaded
+# as quine-icon.png); each app's icon is its AppIcon-1024.png.
+#
 # Versions: 1.0.<run number>, build <run number>, so each build is newer.
 name: ios
 
 on:
   push:
     branches: [main]
-    paths: ['mobile/**', '.forgejo/workflows/ios.yml', '.forgejo/altstore-source.py']
+    paths: ['mobile/**', '.forgejo/workflows/ios.yml', '.forgejo/altstore-source.py', '.forgejo/quine-icon.png']
   workflow_dispatch:
 
 concurrency:
@@ -71,6 +74,7 @@ jobs:
           cp -R build/Build/Products/Release-iphoneos/QupleMobile.app ipa/Payload/
           (cd ipa && zip -qry "../out/$APP-$BUILD.ipa" Payload)
           cp QupleMobile/Images.xcassets/AppIcon.appiconset/AppIcon-1024.png "out/$SLUG-icon.png"
+          cp ../../.forgejo/quine-icon.png out/quine-icon.png
           ls -l out
 
       # The source as published now, with this app's entry replaced.
@@ -82,7 +86,7 @@ jobs:
             --listing mobile/altstore.json --ipa "mobile/ios/out/$APP-$BUILD.ipa" \
             --version "$VERSION" --build "$BUILD" \
             --download-url "$PUBLIC/$APP-$BUILD.ipa" --icon-url "$PUBLIC/$SLUG-icon.png" \
-            --source-url "$SOURCE_URL" --notes "Build $BUILD (commit ${GITHUB_SHA::7})." \
+            --source-url "$SOURCE_URL" --source-icon-url "$PUBLIC/quine-icon.png" --notes "Build $BUILD (commit ${GITHUB_SHA::7})." \
             > mobile/ios/out/source.json
           cat mobile/ios/out/source.json
 
@@ -108,19 +112,19 @@ jobs:
           fi
           release=$(curl -fsS "${auth[@]}" "$API/releases/$id")
           # Remove what this run replaces: this app's builds and icon, and the
-          # source (icon.png: the first, single-app version's).
+          # source and its icon (icon.png: the first, single-app version's).
           echo "$release" | APP="$APP" SLUG="$SLUG" python3 -c '
           import json, os, sys
           app, slug = os.environ["APP"], os.environ["SLUG"]
           for a in json.load(sys.stdin).get("assets", []):
               n = a["name"]
-              if n in ("source.json", "icon.png", slug + "-icon.png") or (n.startswith(app + "-") and n.endswith(".ipa")):
+              if n in ("source.json", "quine-icon.png", "icon.png", slug + "-icon.png") or (n.startswith(app + "-") and n.endswith(".ipa")):
                   print(a["id"], n)' | while read -r aid name; do
             curl -fsS "${auth[@]}" -X DELETE "$API/releases/$id/assets/$aid"
             echo "removed $name"
           done
-          # The ipa and icon first: source.json points at them.
-          for f in "$APP-$BUILD.ipa" "$SLUG-icon.png" source.json; do
+          # The ipa and icons first: source.json points at them.
+          for f in "$APP-$BUILD.ipa" "$SLUG-icon.png" quine-icon.png source.json; do
             curl -fsS -o /dev/null "${auth[@]}" -X POST "$API/releases/$id/assets?name=$f" \
               -F "attachment=@mobile/ios/out/$f"
             echo "uploaded $f"
