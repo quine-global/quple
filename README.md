@@ -244,6 +244,16 @@ by you; the webview only ever sees short-lived access tokens. The identity
 and signaling server URLs are under **Advanced settings**, and later the gear
 icon. The Jitsi server for a call is picked on the main screen.
 
+On macOS Quple is a Dock app and a menu bar extra at once
+(`desktop/src-tauri/src/tray.rs`): closing its window only hides it, so
+Quple keeps running and calls still ring. A ringing call brings the window
+back and bounces the Dock icon. Clicking the Q in the menu bar or the Dock
+icon reopens the window; the Q's right-click menu, or ⌘Q, quits. The Q is a
+template image rendered from `design/icon/quple-menubar.svg` to
+`desktop/src-tauri/icons/menubar@2x.png` (44 px). macOS adds new menu bar
+items at the left end, so on a Mac with a notch and a full menu bar the Q
+can sit hidden behind the notch; the Dock icon still works.
+
 To build a standalone app bundle:
 
 ```sh

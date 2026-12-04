@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="120 120 870 870"><defs>
+    <g id="handset">
+      <path d="M -160 -6 Q 0 -80 160 -6" fill="none" stroke="#000" stroke-width="92" stroke-linecap="round"/>
+      <rect x="-252" y="-44" width="146" height="124" rx="56" fill="#000" transform="rotate(-20 -179 18)"/>
+      <rect x="106" y="-44" width="146" height="124" rx="56" fill="#000" transform="rotate(20 179 18)"/>
+    </g>
+    <g id="handset-gap">
+      <path d="M -160 -6 Q 0 -80 160 -6" fill="none" stroke="#000" stroke-width="164" stroke-linecap="round"/>
+      <rect x="-252" y="-44" width="146" height="124" rx="56" fill="#000" stroke="#000" stroke-width="72" stroke-linejoin="round" transform="rotate(-20 -179 18)"/>
+      <rect x="106" y="-44" width="146" height="124" rx="56" fill="#000" stroke="#000" stroke-width="72" stroke-linejoin="round" transform="rotate(20 179 18)"/>
+    </g>
+    <mask id="ringmask" maskUnits="userSpaceOnUse" x="-200" y="-200" width="1400" height="1400">
+      <rect x="-200" y="-200" width="1400" height="1400" fill="#fff"/>
+      <use href="#handset-gap" transform="translate(742 742) rotate(-135)"/>
+    </mask>
+  </defs>
+  <circle cx="478" cy="478" r="262" fill="none" stroke="#000" stroke-width="118" mask="url(#ringmask)"/>
+  <use href="#handset" transform="translate(742 742) rotate(-135)"/>
+</svg>

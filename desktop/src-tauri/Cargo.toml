@@ -22,6 +22,8 @@ tokio = { version = "1", features = ["net", "time", "io-util", "sync", "macros"]
 
 # Updates on macOS: Sparkle (src/updater.rs).
 [target.'cfg(target_os = "macos")'.dependencies]
+# The menu bar item (src/tray.rs), with its PNG icon.
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-sparkle-updater = "0.3"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", features = ["NSAlert", "NSApplication", "NSButton", "NSControl", "NSResponder", "NSView"] }

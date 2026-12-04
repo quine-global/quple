@@ -646,6 +646,12 @@ function Dashboard({ me, api, jitsiBase, jitsiSignedIn, onJitsiBase, onSettings 
   };
 
   const [incoming, ...rest] = invites;
+  // A call is ringing: bring the window back if it was closed to the menu
+  // bar (or is behind others), and bounce the Dock icon.
+  const ringingId = incoming ? incoming.meetingId : null;
+  useEffect(() => {
+    if (ringingId) invoke("show_main_window").catch(() => {});
+  }, [ringingId]);
   const isContact = (name) => (contacts || []).some((c) => c.username === name);
 
   return html`

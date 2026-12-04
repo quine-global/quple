@@ -1,5 +1,7 @@
 mod quine;
 #[cfg(target_os = "macos")]
+mod tray;
+#[cfg(target_os = "macos")]
 mod updater;
 
 use serde::{Deserialize, Serialize};
@@ -517,6 +519,26 @@ fn open_meeting(
     Ok(())
 }
 
+/// Brings the main window back: closed to the menu bar (macOS), minimized,
+/// or behind other windows.
+fn show_main(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+/// A call is ringing: show the main window, and bounce the Dock icon until
+/// Quple is in front.
+#[tauri::command]
+fn show_main_window(app: tauri::AppHandle) {
+    show_main(&app);
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.request_user_attention(Some(tauri::UserAttentionType::Critical));
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
@@ -532,6 +554,7 @@ pub fn run() {
         })
         .setup(|app| {
             updater::setup(app.handle());
+            tray::setup(app.handle())?;
             Ok(())
         });
     builder
@@ -544,6 +567,7 @@ pub fn run() {
             close_meeting,
             rejoin_meeting,
             set_meeting_muted,
+            show_main_window,
             jitsi_signed_in,
             jitsi_sign_in,
             jitsi_sign_out,
@@ -553,6 +577,15 @@ pub fn run() {
             quine::quine_access_token,
             quine::quine_sign_out
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Quple");
+        .build(tauri::generate_context!())
+        .expect("error while building Quple")
+        .run(|app, event| {
+            // Clicking the Dock icon brings back the window closed to the
+            // menu bar.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = event {
+                show_main(app);
+            }
+            let _ = (app, event);
+        });
 }
