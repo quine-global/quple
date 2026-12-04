@@ -14,6 +14,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate, RNAppAuthAuthorizationFlo
   // The scene's window, kept here too for code that looks for the app
   // delegate's window.
   var window: UIWindow?
+  // React Native's root view controller, made with the first scene and
+  // handed to any scene that connects after it.
+  var rootViewController: UIViewController?
 
   var reactNativeDelegate: ReactNativeDelegate?
   var reactNativeFactory: RCTReactNativeFactory?
@@ -66,6 +69,23 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     let window = UIWindow(windowScene: windowScene)
     self.window = window
+
+    // iOS can disconnect the scene while Quple is in the background (as it
+    // is under CallKit's incoming-call screen) and connect a new one when
+    // it comes back. React Native starts once, with the first scene: a
+    // later one gets the same root view, so the app carries on where it
+    // was. Starting it again remounted the whole app, which lost a call
+    // that was ringing (its invite is only delivered once).
+    if let root = app.rootViewController {
+      app.window?.rootViewController = nil
+      app.window = window
+      window.rootViewController = root
+      window.makeKeyAndVisible()
+      for context in connectionOptions.urlContexts {
+        app.handle(url: context.url)
+      }
+      return
+    }
     app.window = window
 
     // Launched by opening a URL: React Native's Linking.getInitialURL reads it here.
@@ -79,6 +99,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       in: window,
       launchOptions: launchOptions
     )
+    app.rootViewController = window.rootViewController
   }
 
   func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
