@@ -6,6 +6,10 @@ updates:
   - package-ecosystem: cargo
     directory: /desktop/src-tauri
   - package-ecosystem: gomod
-    directories:
-      - /identity
-      - /server
+    directory: /server
+  - package-ecosystem: docker
+    directory: /server
+  - package-ecosystem: npm
+    directory: /mobile
+  - package-ecosystem: bundler
+    directory: /mobile
