@@ -1,0 +1,39 @@
+<!doctype html>
+<!--
+  The incoming-call panel on macOS: a small floating card in the top-right
+  corner, like FaceTime's, over every app and Space. ring.rs opens it (one
+  window per ringing call) with window.QUPLE_CALL = {meetingId, from}, and
+  closes it when the call stops ringing. Its buttons go to the main window
+  as a `call-panel` event, which answers or declines there.
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Incoming call</title>
+    <link rel="stylesheet" href="incoming.css" />
+  </head>
+  <body>
+    <div class="panel">
+      <div class="avatar" id="avatar"></div>
+      <div class="who">
+        <div class="name" id="name"></div>
+        <div class="kind">Quple Video</div>
+      </div>
+      <button type="button" class="round decline" id="decline" title="Decline" aria-label="Decline">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            transform="rotate(135 12 12)"
+            d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z"
+          />
+        </svg>
+      </button>
+      <button type="button" class="round accept" id="accept" title="Accept" aria-label="Accept">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h8A2.5 2.5 0 0 1 16 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-8A2.5 2.5 0 0 1 3 16.5v-9z" />
+          <path d="M17 10.2l3.4-2.3c.7-.5 1.6 0 1.6.8v6.6c0 .8-.9 1.3-1.6.8L17 13.8v-3.6z" />
+        </svg>
+      </button>
+    </div>
+    <script src="incoming.js"></script>
+  </body>
+</html>

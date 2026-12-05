@@ -659,11 +659,10 @@ function Dashboard({ me, api, jitsiBase, jitsiSignedIn, onJitsiBase, onSettings 
     if (activeRef.current) endCall();
     startInCall({ meetingId: inv.meetingId, peer: inv.from, jitsiUrl: inv.jitsiUrl, outgoing: false });
   };
-  // A call is ringing: bring the window back if it was closed to the menu
-  // bar (or is behind others), bounce the Dock icon, and ring until it stops
-  // ringing here. On macOS the app loops the ringtone and posts a
-  // notification with Accept and Decline (ring.rs); elsewhere this page
-  // plays the ringtone.
+  // A call is ringing: ring until it stops ringing here. On macOS the app
+  // loops the ringtone and shows a floating panel with Decline and Accept,
+  // like FaceTime's (ring.rs); elsewhere the window comes back and flashes,
+  // and this page plays the ringtone.
   const ringingId = incoming ? incoming.meetingId : null;
   useEffect(() => {
     if (!incoming) return;
@@ -685,16 +684,16 @@ function Dashboard({ me, api, jitsiBase, jitsiSignedIn, onJitsiBase, onSettings 
       invoke("stop_ringing", { meetingId, from, missed }).catch(() => {});
     };
   }, [ringingId]);
-  // The notification's buttons (macOS).
-  const onNotificationRef = useRef(null);
-  onNotificationRef.current = ({ action, meetingId }) => {
+  // The panel's buttons (macOS).
+  const onPanelRef = useRef(null);
+  onPanelRef.current = ({ action, meetingId }) => {
     const inv = invitesRef.current.find((x) => x.meetingId === meetingId);
     if (!inv) return;
     if (action === "accept") answer(inv);
     else if (action === "decline") dropInvite(inv, "");
   };
   useEffect(() => {
-    const un = listen("call-notification", (e) => onNotificationRef.current(e.payload));
+    const un = listen("call-panel", (e) => onPanelRef.current(e.payload));
     return () => un.then((f) => f());
   }, []);
   const isContact = (name) => (contacts || []).some((c) => c.username === name);

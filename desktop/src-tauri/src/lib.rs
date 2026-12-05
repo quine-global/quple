@@ -531,40 +531,45 @@ fn show_main(app: &tauri::AppHandle) {
     }
 }
 
-/// A call is ringing: show the main window, bounce the Dock icon until
-/// Quple is in front, and on macOS loop the ringtone and post a
-/// notification with Accept and Decline (ring.rs). Returns whether the
-/// ringtone is playing natively; if not (Linux), app.js plays it.
+/// A call is ringing. On macOS, loop the ringtone and show a floating
+/// panel with Decline and Accept, like FaceTime's (ring.rs), leaving
+/// whatever you're doing in front. Elsewhere, show the main window (its
+/// own incoming-call card) and flash it. Returns whether the ringtone is
+/// playing natively; if not (Linux), app.js plays it.
 #[tauri::command]
 fn start_ringing(app: tauri::AppHandle, meeting_id: String, from: String) -> bool {
-    show_main(&app);
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.request_user_attention(Some(tauri::UserAttentionType::Critical));
-    }
     #[cfg(target_os = "macos")]
     {
-        let _ = app.run_on_main_thread(move || ring::start(&meeting_id, &from));
+        let app_ = app.clone();
+        let _ = app.run_on_main_thread(move || ring::start(&app_, &meeting_id, &from));
         true
     }
     #[cfg(not(target_os = "macos"))]
     {
         let _ = (meeting_id, from);
+        show_main(&app);
+        if let Some(w) = app.get_webview_window("main") {
+            let _ = w.request_user_attention(Some(tauri::UserAttentionType::Critical));
+        }
         false
     }
 }
 
 /// The call stopped ringing (answered, declined, or gone): quiet the
-/// ringtone and take its notification down. `missed` leaves a "Missed call"
-/// notification in its place.
+/// ringtone and take its panel down. `missed` leaves a "Missed call"
+/// notification.
 #[tauri::command]
 fn stop_ringing(app: tauri::AppHandle, meeting_id: String, from: String, missed: bool) {
     #[cfg(target_os = "macos")]
-    let _ = app.run_on_main_thread(move || {
-        ring::stop(&meeting_id);
-        if missed {
-            ring::missed(&meeting_id, &from);
-        }
-    });
+    {
+        let app_ = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            ring::stop(&app_, &meeting_id);
+            if missed {
+                ring::missed(&meeting_id, &from);
+            }
+        });
+    }
     #[cfg(not(target_os = "macos"))]
     let _ = (app, meeting_id, from, missed);
 }

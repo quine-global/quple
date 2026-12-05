@@ -13,7 +13,9 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+# macos-private-api: the incoming-call panel's transparent window
+# (src/ring.rs); tauri.conf.json's macOSPrivateApi needs it here.
+tauri = { version = "2", features = ["macos-private-api"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 openidconnect = "4"
@@ -26,10 +28,10 @@ tokio = { version = "1", features = ["net", "time", "io-util", "sync", "macros"]
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-sparkle-updater = "0.3"
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", features = ["NSAlert", "NSApplication", "NSButton", "NSControl", "NSResponder", "NSSound", "NSView"] }
-objc2-foundation = { version = "0.3", features = ["NSArray", "NSBundle", "NSData", "NSError", "NSSet", "NSString"] }
-# A ringing call's notification, with Accept and Decline (src/ring.rs).
-objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "bitflags", "UNNotification", "UNNotificationAction", "UNNotificationCategory", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationTrigger", "UNUserNotificationCenter"] }
+objc2-app-kit = { version = "0.3", features = ["NSAlert", "NSApplication", "NSButton", "NSControl", "NSResponder", "NSSound", "NSView", "NSWindow"] }
+objc2-foundation = { version = "0.3", features = ["NSBundle", "NSData", "NSError", "NSString"] }
+# A missed call's notification (src/ring.rs).
+objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "bitflags", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 block2 = "0.6"
 
 [features]
