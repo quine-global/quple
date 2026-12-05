@@ -553,6 +553,9 @@ function Dashboard({ me, api, jitsiBase, jitsiSignedIn, onJitsiBase, onSettings 
   // isn't answering), or after INCOMING_RING_MS.
   // `hangUp: false` when another of your devices answered it: the call goes
   // on there.
+  // Calls that rang out, so their ring stops with a "Missed call"
+  // notification (lib.rs stop_ringing).
+  const missedRef = useRef(new Set());
   const dropInvite = (inv, why, { hangUp = true } = {}) => {
     setInvites((queue) => queue.filter((x) => x !== inv));
     if (hangUp) hangUpCall(inv.meetingId);
@@ -572,7 +575,10 @@ function Dashboard({ me, api, jitsiBase, jitsiSignedIn, onJitsiBase, onSettings 
         gone = !!st.endedBy;
       } catch (_) {}
     }
-    if (gone && invitesRef.current[0] === inv) dropInvite(inv, `Missed a call from ${inv.from}`);
+    if (gone && invitesRef.current[0] === inv) {
+      missedRef.current.add(inv.meetingId);
+      dropInvite(inv, `Missed a call from ${inv.from}`);
+    }
   }, POLL_INTERVAL_MS);
 
   // Takes a call over from another device: this one joins the room, and
@@ -645,13 +651,52 @@ function Dashboard({ me, api, jitsiBase, jitsiSignedIn, onJitsiBase, onSettings 
     }
   };
 
-  const [incoming, ...rest] = invites;
+  const [incoming] = invites;
+  const answer = (inv) => {
+    setInvites((queue) => queue.filter((x) => x !== inv));
+    setNotice("");
+    // One call at a time: answering hangs up the one you're in.
+    if (activeRef.current) endCall();
+    startInCall({ meetingId: inv.meetingId, peer: inv.from, jitsiUrl: inv.jitsiUrl, outgoing: false });
+  };
   // A call is ringing: bring the window back if it was closed to the menu
-  // bar (or is behind others), and bounce the Dock icon.
+  // bar (or is behind others), bounce the Dock icon, and ring until it stops
+  // ringing here. On macOS the app loops the ringtone and posts a
+  // notification with Accept and Decline (ring.rs); elsewhere this page
+  // plays the ringtone.
   const ringingId = incoming ? incoming.meetingId : null;
   useEffect(() => {
-    if (ringingId) invoke("show_main_window").catch(() => {});
+    if (!incoming) return;
+    const { meetingId, from } = incoming;
+    let audio = null;
+    let stopped = false;
+    invoke("start_ringing", { meetingId, from })
+      .then((native) => {
+        if (native || stopped) return;
+        audio = new Audio("ringtone.wav");
+        audio.loop = true;
+        audio.play().catch(() => {});
+      })
+      .catch(() => {});
+    return () => {
+      stopped = true;
+      if (audio) audio.pause();
+      const missed = missedRef.current.delete(meetingId);
+      invoke("stop_ringing", { meetingId, from, missed }).catch(() => {});
+    };
   }, [ringingId]);
+  // The notification's buttons (macOS).
+  const onNotificationRef = useRef(null);
+  onNotificationRef.current = ({ action, meetingId }) => {
+    const inv = invitesRef.current.find((x) => x.meetingId === meetingId);
+    if (!inv) return;
+    if (action === "accept") answer(inv);
+    else if (action === "decline") dropInvite(inv, "");
+  };
+  useEffect(() => {
+    const un = listen("call-notification", (e) => onNotificationRef.current(e.payload));
+    return () => un.then((f) => f());
+  }, []);
   const isContact = (name) => (contacts || []).some((c) => c.username === name);
 
   return html`
@@ -797,13 +842,7 @@ function Dashboard({ me, api, jitsiBase, jitsiSignedIn, onJitsiBase, onSettings 
       server=${jitsiHost(incoming.jitsiUrl)}
       canAdd=${!isContact(incoming.from)}
       onAdd=${() => addContact(incoming.from)}
-      onAccept=${() => {
-        setInvites(rest);
-        setNotice("");
-        // One call at a time: answering hangs up the one you're in.
-        if (activeRef.current) endCall();
-        startInCall({ meetingId: incoming.meetingId, peer: incoming.from, jitsiUrl: incoming.jitsiUrl, outgoing: false });
-      }}
+      onAccept=${() => answer(incoming)}
       onDecline=${() => dropInvite(incoming, "")}
     />`}
   `;

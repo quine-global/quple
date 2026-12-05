@@ -247,7 +247,13 @@ icon. The Jitsi server for a call is picked on the main screen.
 On macOS Quple is a Dock app and a menu bar extra at once
 (`desktop/src-tauri/src/tray.rs`): closing its window only hides it, so
 Quple keeps running and calls still ring. A ringing call brings the window
-back and bounces the Dock icon. Clicking the Q in the menu bar or the Dock
+back, bounces the Dock icon, loops a ringtone and posts a notification
+("Incoming Quple call", with Accept and Decline) until it's answered,
+declined or gone; one that rings out leaves a "Missed call" notification
+(`desktop/src-tauri/src/ring.rs`). macOS asks to allow notifications at
+the first launch; only a bundled app can post them, so under `cargo run`
+only the ringtone plays. The ringtone, `desktop/src/ringtone.wav`, is
+written by `desktop/scripts/make-ringtone.py`; on Linux the window plays it. Clicking the Q in the menu bar or the Dock
 icon reopens the window; the Q's right-click menu, or ⌘Q, quits. The Q is a
 template image rendered from `design/icon/quple-menubar.svg` to
 `desktop/src-tauri/icons/menubar@2x.png` (44 px). macOS adds new menu bar

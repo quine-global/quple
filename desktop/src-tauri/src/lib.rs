@@ -1,5 +1,7 @@
 mod quine;
 #[cfg(target_os = "macos")]
+mod ring;
+#[cfg(target_os = "macos")]
 mod tray;
 #[cfg(target_os = "macos")]
 mod updater;
@@ -529,14 +531,42 @@ fn show_main(app: &tauri::AppHandle) {
     }
 }
 
-/// A call is ringing: show the main window, and bounce the Dock icon until
-/// Quple is in front.
+/// A call is ringing: show the main window, bounce the Dock icon until
+/// Quple is in front, and on macOS loop the ringtone and post a
+/// notification with Accept and Decline (ring.rs). Returns whether the
+/// ringtone is playing natively; if not (Linux), app.js plays it.
 #[tauri::command]
-fn show_main_window(app: tauri::AppHandle) {
+fn start_ringing(app: tauri::AppHandle, meeting_id: String, from: String) -> bool {
     show_main(&app);
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.request_user_attention(Some(tauri::UserAttentionType::Critical));
     }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = app.run_on_main_thread(move || ring::start(&meeting_id, &from));
+        true
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (meeting_id, from);
+        false
+    }
+}
+
+/// The call stopped ringing (answered, declined, or gone): quiet the
+/// ringtone and take its notification down. `missed` leaves a "Missed call"
+/// notification in its place.
+#[tauri::command]
+fn stop_ringing(app: tauri::AppHandle, meeting_id: String, from: String, missed: bool) {
+    #[cfg(target_os = "macos")]
+    let _ = app.run_on_main_thread(move || {
+        ring::stop(&meeting_id);
+        if missed {
+            ring::missed(&meeting_id, &from);
+        }
+    });
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, meeting_id, from, missed);
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -555,6 +585,7 @@ pub fn run() {
         .setup(|app| {
             updater::setup(app.handle());
             tray::setup(app.handle())?;
+            ring::setup(app.handle());
             Ok(())
         });
     builder
@@ -567,7 +598,8 @@ pub fn run() {
             close_meeting,
             rejoin_meeting,
             set_meeting_muted,
-            show_main_window,
+            start_ringing,
+            stop_ringing,
             jitsi_signed_in,
             jitsi_sign_in,
             jitsi_sign_out,
