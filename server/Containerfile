@@ -1,7 +1,7 @@
 # quple-server, the signaling service at meet.quineglobal.com.
 # petersweb-infra runs it pinned by digest (nixos/quple/default.nix);
 # .forgejo/workflows/deploy.yml builds it and opens the PR that bumps the pin.
-FROM docker.io/library/golang:1.25 AS build
+FROM docker.io/library/golang:1.27 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
