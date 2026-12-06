@@ -707,6 +707,9 @@ function CallScreen(props: { meeting: Meeting; serverUrl: string; onEnd: (notice
   const jitsiConfig = useRef({
     startWithAudioMuted: startMedia.audioMuted,
     startWithVideoMuted: startMedia.videoMuted,
+    // No "You're now a moderator" when the other side hangs up: the call
+    // ends then anyway.
+    disabledNotifications: ['notify.moderator'],
   }).current;
   // Only what you switch yourself counts: not Quple muting you for a move,
   // nor Jitsi turning the camera off while the app is in the background
@@ -731,6 +734,7 @@ function CallScreen(props: { meeting: Meeting; serverUrl: string; onEnd: (notice
   // The watchdog: a heartbeat to Quple's server every few seconds (also in
   // the background, which the CallKit call keeps the app running in), then
   // decide() on that and on the room.
+  const tickRef = useRef<() => void>(() => {});
   useEffect(() => {
     let busy = false;
     const tick = async () => {
@@ -788,6 +792,7 @@ function CallScreen(props: { meeting: Meeting; serverUrl: string; onEnd: (notice
         setAttempt(current.current);
       }
     };
+    tickRef.current = tick;
     // The first one now: for the callee, it's what tells the caller's
     // phone the call was answered.
     tick();
@@ -847,8 +852,16 @@ function CallScreen(props: { meeting: Meeting; serverUrl: string; onEnd: (notice
           onParticipantLeft: live(e => {
             trace('participant left')(e);
             const s = w.current;
+            const had = s.remotes.size;
             s.remotes.delete(e?.id);
-            if (s.remotes.size === 0 && s.joined) s.aloneSince = Date.now();
+            if (s.remotes.size === 0 && s.joined) {
+              s.aloneSince = Date.now();
+              // The other side just left: if they hung up, end now rather
+              // than at the next poll (Jitsi would meanwhile tell you that
+              // you're the moderator). Their hang-up may reach Quple's
+              // server just after they leave the room, so ask a few times.
+              if (had > 0) for (const ms of [0, 400, 1000, 2000]) setTimeout(() => tickRef.current(), ms);
+            }
           }),
         }}
         style={{ flex: 1 }}

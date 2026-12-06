@@ -412,7 +412,8 @@ fn open_meeting(
     // skip the pre-join screen so the call starts straight away
     // (`prejoinPageEnabled` is the older name some deployments still use).
     // The mic and camera start as they were at the end of the last call
-    // (app.js keeps that).
+    // (app.js keeps that). No "You're now a moderator" when the other side
+    // hangs up: the call ends then anyway.
     let display_name = display_name.trim();
     let audio_muted = audio_muted.unwrap_or(false);
     let video_muted = video_muted.unwrap_or(false);
@@ -428,6 +429,7 @@ fn open_meeting(
             "config.prejoinPageEnabled": false,
             "config.startWithAudioMuted": audio_muted,
             "config.startWithVideoMuted": video_muted,
+            "config.disabledNotifications": ["notify.moderator"],
         }))?
     } else {
         let name_json = serde_json::to_string(display_name).map_err(|e| e.to_string())?;
@@ -435,8 +437,10 @@ fn open_meeting(
         let url = format!(
             "{base}/{room}#userInfo.displayName={}\
              &config.prejoinConfig.enabled=false&config.prejoinPageEnabled=false\
-             &config.startWithAudioMuted={audio_muted}&config.startWithVideoMuted={video_muted}",
-            percent_encode(&name_json)
+             &config.startWithAudioMuted={audio_muted}&config.startWithVideoMuted={video_muted}\
+             &config.disabledNotifications={}",
+            percent_encode(&name_json),
+            percent_encode(r#"["notify.moderator"]"#)
         );
         Url::parse(&url).map_err(|_| format!("invalid meeting URL for {base}/{room}"))?
     };

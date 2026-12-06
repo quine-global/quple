@@ -468,7 +468,7 @@ function Dashboard({ me, api, jitsiBase, jitsiSignedIn, onJitsiBase, onSettings 
     }
   };
 
-  useInterval(async () => {
+  const pollCall = async () => {
     const c = activeRef.current;
     if (!c || ticking.current) return;
     ticking.current = true;
@@ -521,7 +521,10 @@ function Dashboard({ me, api, jitsiBase, jitsiSignedIn, onJitsiBase, onSettings 
     } finally {
       ticking.current = false;
     }
-  }, POLL_INTERVAL_MS);
+  };
+  useInterval(pollCall, POLL_INTERVAL_MS);
+  const pollCallRef = useRef(pollCall);
+  pollCallRef.current = pollCall;
 
   // The meeting window: who's in the room, and whether it closed.
   useEffect(() => {
@@ -533,6 +536,13 @@ function Dashboard({ me, api, jitsiBase, jitsiSignedIn, onJitsiBase, onSettings 
       // Remember the mic and camera for the next call, but not Quple's own
       // muting when the call moves to your other device.
       if (joined && !w.mutedForMove) rememberMedia(audioMuted, videoMuted);
+      // The other side just left the room: if they hung up, end now rather
+      // than at the next poll (Jitsi would meanwhile tell you that you're the
+      // moderator). Their hang-up may reach Quple's server just after they
+      // leave the room, so ask a few times.
+      if (joined && w.joined && w.remotes > 0 && remotes === 0) {
+        for (const ms of [0, 400, 1000, 2000]) setTimeout(() => pollCallRef.current(), ms);
+      }
       w.joined = joined;
       w.remotes = remotes;
       if (!joined || remotes > 0) w.aloneSince = null;
