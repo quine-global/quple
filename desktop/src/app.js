@@ -287,9 +287,17 @@ function Message({ text, children }) {
 function SignIn({ config, initialError, onConfig, onSignedIn }) {
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState(initialError);
+  // The sign-in page's URL, and whether a browser opened it (quine.rs).
+  const [link, setLink] = useState(null);
+
+  useEffect(() => {
+    const un = listen("quine-sign-in-link", (e) => setLink(e.payload));
+    return () => un.then((f) => f());
+  }, []);
 
   const signIn = async () => {
     setError("");
+    setLink(null);
     setWaiting(true);
     try {
       onSignedIn(await invoke("quine_sign_in", { issuer: config.identityUrl }));
@@ -309,7 +317,19 @@ function SignIn({ config, initialError, onConfig, onSignedIn }) {
         ${error && html`<p class="error">${error}</p>`}
         ${waiting
           ? html`
-              <p class="muted">Finish signing in in your browser, then come back here.</p>
+              ${link && !link.opened
+                ? html`
+                    <p class="error">Quple couldn't open your browser. Open this link in one to sign in:</p>
+                    <${CopyLink} url=${link.url} />
+                  `
+                : html`
+                    <p class="muted">Finish signing in in your browser, then come back here.</p>
+                    ${link &&
+                    html`<details>
+                      <summary>No browser opened?</summary>
+                      <${CopyLink} url=${link.url} />
+                    </details>`}
+                  `}
               <button type="button" class="secondary" onClick=${() => invoke("quine_cancel_sign_in")}>Cancel</button>
             `
           : html`<button type="button" onClick=${signIn}>Sign in with Quine</button>`}
@@ -319,6 +339,25 @@ function SignIn({ config, initialError, onConfig, onSignedIn }) {
         </details>
       </div>
     </section>
+  `;
+}
+
+/** A link to copy into a browser by hand. */
+function CopyLink({ url }) {
+  const input = useRef(null);
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      input.current.select();
+      document.execCommand("copy");
+    }
+    setCopied(true);
+  };
+  return html`
+    <input ref=${input} readonly value=${url} onFocus=${(e) => e.currentTarget.select()} />
+    <button type="button" class="secondary" onClick=${copy}>${copied ? "Copied" : "Copy link"}</button>
   `;
 }
 

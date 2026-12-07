@@ -24,7 +24,8 @@ use openidconnect::{
     RedirectUrl, RefreshToken, RequestTokenError, RevocationUrl, Scope, TokenResponse,
 };
 use serde::{Deserialize, Serialize};
-use tauri::{Manager, Url};
+use tauri::{Emitter, Manager, Url};
+#[cfg(not(target_os = "linux"))]
 use tauri_plugin_opener::OpenerExt;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
@@ -34,6 +35,10 @@ use tokio::sync::{oneshot, Mutex};
 const CLIENT_ID: &str = "quple";
 /// How long to wait for the person to finish signing in in the browser.
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+/// How long xdg-open gets to say it failed (Linux). One that's still running
+/// by then has started a browser, which can run on from it.
+#[cfg(target_os = "linux")]
+const XDG_OPEN_WAIT: Duration = Duration::from_secs(5);
 /// Refresh access tokens this long before they actually expire.
 const EXPIRY_MARGIN: Duration = Duration::from_secs(60);
 
@@ -234,6 +239,68 @@ async fn await_callback(listener: TcpListener) -> Result<Url, String> {
     }
 }
 
+/// The sign-in page's URL, for the sign-in screen, and whether a browser
+/// took it.
+#[derive(Clone, Serialize)]
+struct SignInLink {
+    url: String,
+    opened: bool,
+}
+
+/// Opens `url` in the browser; false when that surely failed.
+///
+/// tauri-plugin-opener runs xdg-open detached, so it never hears it fail,
+/// and in the Flatpak it fails whenever the host has no desktop portal
+/// (xdg-desktop-portal): the sandbox's xdg-open hands the URL to the portal's
+/// OpenURI and exits 4 with "org.freedesktop.portal.Desktop was not provided
+/// by any .service files". So wait a little for its answer.
+#[cfg(target_os = "linux")]
+async fn open_browser(_app: &tauri::AppHandle, url: &str) -> bool {
+    use std::process::Stdio;
+    let mut child = match tokio::process::Command::new("xdg-open")
+        .arg(url)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .spawn()
+    {
+        Ok(child) => child,
+        Err(e) => {
+            eprintln!("quple: couldn't run xdg-open: {e}");
+            return false;
+        }
+    };
+    let waited = tokio::time::timeout(XDG_OPEN_WAIT, child.wait()).await;
+    match waited {
+        Ok(Ok(status)) if status.success() => true,
+        Ok(Ok(status)) => {
+            eprintln!("quple: xdg-open failed ({status})");
+            false
+        }
+        Ok(Err(e)) => {
+            eprintln!("quple: xdg-open failed: {e}");
+            false
+        }
+        // Still running: it started a browser. Reap it when it's done.
+        Err(_) => {
+            tauri::async_runtime::spawn(async move {
+                let _ = child.wait().await;
+            });
+            true
+        }
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+async fn open_browser(app: &tauri::AppHandle, url: &str) -> bool {
+    match app.opener().open_url(url, None::<&str>) {
+        Ok(()) => true,
+        Err(e) => {
+            eprintln!("quple: couldn't open the browser: {e}");
+            false
+        }
+    }
+}
+
 /// Signs in through the browser and returns the new session.
 #[tauri::command]
 pub async fn quine_sign_in(
@@ -263,9 +330,14 @@ pub async fn quine_sign_in(
         .set_pkce_challenge(pkce_challenge)
         .url();
 
-    app.opener()
-        .open_url(authorize_url.as_str(), None::<&str>)
-        .map_err(|e| format!("could not open the browser: {e}"))?;
+    // The sign-in screen offers the link to copy too, and says so plainly
+    // when no browser opened: the loopback listener still catches it.
+    let opened = open_browser(&app, authorize_url.as_str()).await;
+    let _ = app.emit_to(
+        "main",
+        "quine-sign-in-link",
+        SignInLink { url: authorize_url.to_string(), opened },
+    );
 
     let (cancel_tx, cancel_rx) = oneshot::channel();
     *auth.cancel.lock().unwrap() = Some(cancel_tx);
