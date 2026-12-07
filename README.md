@@ -326,10 +326,12 @@ microphone. That module is a long build (hours at `-j2`). flatpak-builder
 caches it until the module changes, so bump it along with the runtime's
 WebKitGTK and expect one slow build when you do.
 
-Without `webkit-webrtc` (e.g. `cargo tauri dev` against a distro's
-WebKitGTK), Linux falls back to opening calls in the default browser
-(`MEETING_IN_BROWSER` in `lib.rs`). The app can't see or close the
-browser's tab then, so:
+Settings has **Open calls in your browser instead of Quple**
+(`calls_in_browser` in the config) for when WebKitGTK's WebRTC lets a call
+down. Builds without `webkit-webrtc` (e.g. `cargo tauri dev` against a
+distro's WebKitGTK) always open calls in the default browser
+(`MEETING_ONLY_IN_BROWSER` in `lib.rs`), and don't offer the choice.
+Either way, the app can't see or close the browser's tab, so:
 - You hang up in Quple; when a call ends, it says to close the browser's
   tab too.
 - The watchdog goes on Quple's server alone (`external` in

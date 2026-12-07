@@ -28,12 +28,18 @@ async function loadConfig() {
     serverUrl: saved.server_url || DEFAULTS.serverUrl,
     identityUrl: saved.identity_url || DEFAULTS.identityUrl,
     jitsiBase: (saved.jitsi_base || DEFAULTS.jitsiBase).trim(),
+    callsInBrowser: !!saved.calls_in_browser,
   };
 }
 
 async function saveConfig(config) {
   await invoke("save_config", {
-    config: { server_url: config.serverUrl, identity_url: config.identityUrl, jitsi_base: config.jitsiBase },
+    config: {
+      server_url: config.serverUrl,
+      identity_url: config.identityUrl,
+      jitsi_base: config.jitsiBase,
+      calls_in_browser: config.callsInBrowser,
+    },
   });
 }
 
@@ -123,11 +129,17 @@ function deviceId() {
 }
 const DEVICE = deviceId();
 /**
- * Whether calls open in the browser (lib.rs's MEETING_IN_BROWSER: Linux
- * builds whose WebKitGTK has no WebRTC). Quple can't see or close the call
+ * Where calls can open (lib.rs's meeting_places): only in the browser
+ * (Linux builds whose WebKitGTK has no WebRTC), or, in the Flatpak, in the
+ * app or the browser as Settings says.
+ */
+const MEETING_PLACES = await invoke("meeting_places");
+/**
+ * Whether calls open in the browser. Quple can't see or close the call
  * there, so you hang up in Quple, and its watchdog goes on the server.
  */
-const IN_BROWSER = await invoke("meeting_in_browser");
+const callsInBrowser = (config) =>
+  MEETING_PLACES.onlyInBrowser || (MEETING_PLACES.canChoose && config.callsInBrowser);
 /** Said when a call ends while it's still open in the browser. */
 const CLOSE_IN_BROWSER = "Close the call in your browser too.";
 
@@ -135,15 +147,15 @@ const CLOSE_IN_BROWSER = "Close the call in your browser too.";
 const DEVICE_NAME = /Mac/.test(navigator.userAgent) ? "Mac" : "computer";
 
 /** The watchdog's state for a call that's just been (re)joined (watchdog.js). */
-function newWatch() {
+function newWatch(inBrowser) {
   const now = Date.now();
   return {
     startedAt: now,
     attemptStartedAt: now,
     rejoins: 0,
     // In the browser, in the call once it's opened there: nothing says more.
-    external: IN_BROWSER,
-    joined: IN_BROWSER,
+    external: inBrowser,
+    joined: inBrowser,
     remotes: 0,
     aloneSince: null,
     peerSince: null,
@@ -268,6 +280,7 @@ function App() {
     api=${api}
     jitsiBase=${config.jitsiBase}
     jitsiSignedIn=${jitsiSignedIn}
+    inBrowser=${callsInBrowser(config)}
     onJitsiBase=${(jitsiBase) => updateConfig({ ...config, jitsiBase })}
     onSettings=${() => setShowSettings(true)}
   />`;
@@ -362,7 +375,7 @@ function CopyLink({ url }) {
 }
 
 /** The identity and signaling server URLs, as a form. */
-function ServerFields({ config, submitLabel, onSubmit, onCancel }) {
+function ServerFields({ config, submitLabel, onSubmit, onCancel, showCallPlace = false }) {
   const [fields, setFields] = useState(config);
   useEffect(() => setFields(config), [config]);
   const bind = (key) => ({
@@ -375,7 +388,12 @@ function ServerFields({ config, submitLabel, onSubmit, onCancel }) {
   const submit = (e) => {
     e.preventDefault();
     const clean = (key) => fields[key].trim() || DEFAULTS[key];
-    onSubmit({ ...config, identityUrl: clean("identityUrl"), serverUrl: clean("serverUrl") });
+    onSubmit({
+      ...config,
+      identityUrl: clean("identityUrl"),
+      serverUrl: clean("serverUrl"),
+      callsInBrowser: fields.callsInBrowser,
+    });
   };
 
   return html`
@@ -384,6 +402,15 @@ function ServerFields({ config, submitLabel, onSubmit, onCancel }) {
       <input id="identity-url" ...${bind("identityUrl")} />
       <label for="server-url">Signaling server URL</label>
       <input id="server-url" ...${bind("serverUrl")} />
+      ${showCallPlace &&
+      html`<label class="check">
+        <input
+          type="checkbox"
+          checked=${fields.callsInBrowser}
+          onChange=${(e) => setFields({ ...fields, callsInBrowser: e.currentTarget.checked })}
+        />
+        Open calls in your browser instead of Quple
+      </label>`}
       <div class="button-row">
         ${onCancel && html`<button type="button" class="secondary" onClick=${onCancel}>Cancel</button>`}
         <button type="submit" class=${onCancel ? "" : "secondary"}>${submitLabel}</button>
@@ -405,7 +432,7 @@ function useInterval(fn, ms) {
   }, [ms]);
 }
 
-function Dashboard({ me, api, jitsiBase, jitsiSignedIn, onJitsiBase, onSettings }) {
+function Dashboard({ me, api, jitsiBase, jitsiSignedIn, inBrowser, onJitsiBase, onSettings }) {
   const [contacts, setContacts] = useState(null);
   const [status, setStatus] = useState({ text: "", state: "" });
   const [invites, setInvites] = useState([]);
@@ -487,7 +514,7 @@ function Dashboard({ me, api, jitsiBase, jitsiSignedIn, onJitsiBase, onSettings 
     if (closeWindow) invoke("close_meeting", { room: c.meetingId }).catch(() => {});
     // Hanging up in Quple doesn't reach the browser's tab: say so, unless
     // the call never got there.
-    setNotice(IN_BROWSER && closeWindow ? [why, CLOSE_IN_BROWSER].filter(Boolean).join(". ") : why);
+    setNotice(inBrowser && closeWindow ? [why, CLOSE_IN_BROWSER].filter(Boolean).join(". ") : why);
   };
   const endCallRef = useRef(endCall);
   endCallRef.current = endCall;
@@ -496,7 +523,7 @@ function Dashboard({ me, api, jitsiBase, jitsiSignedIn, onJitsiBase, onSettings 
   const startInCall = async (c) => {
     const next = { ...c, phase: "in-call" };
     setCall(next);
-    watch.current = newWatch();
+    watch.current = newWatch(inBrowser);
     // A heartbeat now: for the callee, it's what tells the caller's app the
     // call was answered.
     heartbeat(c.meetingId).catch(() => {});
@@ -801,7 +828,7 @@ function Dashboard({ me, api, jitsiBase, jitsiSignedIn, onJitsiBase, onSettings 
         </datalist>
         ${isPublicJitsi(server || me.defaultJitsiUrl) &&
         !jitsiSignedIn &&
-        !IN_BROWSER &&
+        !inBrowser &&
         html`<p class="muted">
           meet.jit.si only starts a meeting once someone signed in joins it.${" "}
           <button type="button" class="link-btn" onClick=${() =>
@@ -826,11 +853,11 @@ function Dashboard({ me, api, jitsiBase, jitsiSignedIn, onJitsiBase, onSettings 
       active.phase === "in-call" &&
       html`<div class="card in-call">
         <span>In a call with <strong>${active.peer}</strong></span>
-        ${IN_BROWSER &&
+        ${inBrowser &&
         html`<p class="muted">The call is open in your browser. Hang up here when you're done.</p>`}
         <div class="button-row">
           <button type="button" class="secondary" onClick=${() => openMeeting(me, active.jitsiUrl, active.meetingId, active.peer)}>
-            ${IN_BROWSER ? "Open again" : "Show"}
+            ${inBrowser ? "Open again" : "Show"}
           </button>
           <button type="button" onClick=${() => endCall()}>Hang up</button>
         </div>
@@ -923,12 +950,18 @@ function Settings({ config, me, canSignOutOfJitsi, onSave, onCancel, onSignOut }
         <p class="muted">
           Signed in as <strong>${me.username}</strong>.
         </p>
-        <${ServerFields} config=${config} submitLabel="Save" onSubmit=${onSave} onCancel=${onCancel} />
+        <${ServerFields}
+          config=${config}
+          submitLabel="Save"
+          onSubmit=${onSave}
+          onCancel=${onCancel}
+          showCallPlace=${MEETING_PLACES.canChoose}
+        />
       </div>
       <div class="card">
         <div class="button-row">
           ${canSignOutOfJitsi &&
-          !IN_BROWSER &&
+          !callsInBrowser(config) &&
           html`<button type="button" class="secondary" onClick=${() => invoke("jitsi_sign_out")}>
             Sign out of meet.jit.si
           </button>`}

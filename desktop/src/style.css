@@ -79,6 +79,20 @@ input {
   font-size: 14px;
 }
 
+label.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text);
+}
+
+label.check input {
+  width: auto;
+  margin: 0;
+}
+
 input:focus {
   outline: 2px solid var(--accent);
   outline-offset: -1px;

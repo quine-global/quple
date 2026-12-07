@@ -28,6 +28,10 @@ struct AppConfig {
     jitsi_base: String,
     #[serde(default = "default_identity_url")]
     identity_url: String,
+    /// Open calls in the browser rather than a window of the app, where
+    /// there's a choice (CAN_CHOOSE_MEETING_PLACE).
+    #[serde(default)]
+    calls_in_browser: bool,
 }
 
 fn default_server_url() -> String {
@@ -58,6 +62,7 @@ impl Default for AppConfig {
             server_url: default_server_url(),
             jitsi_base: default_jitsi_base(),
             identity_url: default_identity_url(),
+            calls_in_browser: false,
         }
     }
 }
@@ -325,12 +330,32 @@ const MEETING_STATE_PREFIX: &str = "quple-state:";
 /// in it. The Flatpak bundles its own WebKitGTK with WebRTC and builds with
 /// the feature (desktop/flatpak/). In the browser the app can't see the
 /// room; app.js's watchdog goes on Quple's server alone.
-const MEETING_IN_BROWSER: bool = cfg!(all(target_os = "linux", not(feature = "webkit-webrtc")));
+const MEETING_ONLY_IN_BROWSER: bool = cfg!(all(target_os = "linux", not(feature = "webkit-webrtc")));
 
-/// Whether calls open in the browser (MEETING_IN_BROWSER), for app.js.
+/// With `webkit-webrtc`, Settings offers the browser anyway
+/// (`calls_in_browser`), should WebKitGTK's WebRTC let a call down.
+const CAN_CHOOSE_MEETING_PLACE: bool = cfg!(all(target_os = "linux", feature = "webkit-webrtc"));
+
+fn meeting_in_browser(app: &tauri::AppHandle) -> bool {
+    MEETING_ONLY_IN_BROWSER
+        || (CAN_CHOOSE_MEETING_PLACE && load_config(app.clone()).is_ok_and(|c| c.calls_in_browser))
+}
+
+/// Where calls can open, for app.js: only in the browser, or a choice
+/// between the app and the browser (Settings).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MeetingPlaces {
+    only_in_browser: bool,
+    can_choose: bool,
+}
+
 #[tauri::command]
-fn meeting_in_browser() -> bool {
-    MEETING_IN_BROWSER
+fn meeting_places() -> MeetingPlaces {
+    MeetingPlaces {
+        only_in_browser: MEETING_ONLY_IN_BROWSER,
+        can_choose: CAN_CHOOSE_MEETING_PLACE,
+    }
 }
 
 /// A meeting window's state, for the main window's watchdog (app.js).
@@ -430,7 +455,8 @@ fn open_meeting(
     // In the browser (Linux), meet.jit.si's sign-in page always comes first:
     // it goes straight on to the room when the browser is signed in, and
     // asks otherwise. Quple's own meet.jit.si sign-in is for its windows.
-    let via_signin = is_signed_in(&app) || MEETING_IN_BROWSER;
+    let in_browser = meeting_in_browser(&app);
+    let via_signin = is_signed_in(&app) || in_browser;
     let url = if uses_public_jitsi(&jitsi_base) && via_signin {
         signin_url(&serde_json::json!({
             "room": room,
@@ -455,7 +481,7 @@ fn open_meeting(
         Url::parse(&url).map_err(|_| format!("invalid meeting URL for {base}/{room}"))?
     };
 
-    if MEETING_IN_BROWSER {
+    if in_browser {
         use tauri_plugin_opener::OpenerExt;
         return app
             .opener()
@@ -680,7 +706,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             load_config,
             save_config,
-            meeting_in_browser,
+            meeting_places,
             open_meeting,
             close_meeting,
             rejoin_meeting,
