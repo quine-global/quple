@@ -1,3 +1,5 @@
+#[cfg(target_os = "linux")]
+mod flatpak_updater;
 mod quine;
 #[cfg(target_os = "macos")]
 mod ring;
@@ -519,6 +521,16 @@ fn open_meeting(
     window.on_window_event(move |event| {
         if let tauri::WindowEvent::Destroyed = event {
             let _ = app_closed.emit_to("main", "meeting-closed", MeetingClosed { room: room.clone() });
+            // An update offer held back during the call (flatpak_updater.rs),
+            // a moment later, once the window is gone from the app's list.
+            #[cfg(target_os = "linux")]
+            {
+                let app = app_closed.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(1));
+                    flatpak_updater::offer_pending(&app, false);
+                });
+            }
         }
     });
 
@@ -595,6 +607,19 @@ pub fn run() {
             updater::setup(app.handle());
             tray::setup(app.handle())?;
             ring::setup(app.handle());
+            Ok(())
+        });
+    // Updates through Flatpak's portal, with Quple › Check for Updates… on
+    // the main window (our Flatpak only).
+    #[cfg(target_os = "linux")]
+    let builder = builder
+        .on_menu_event(|app, event| {
+            if event.id() == flatpak_updater::CHECK_FOR_UPDATES_ID {
+                flatpak_updater::check_for_updates(app);
+            }
+        })
+        .setup(|app| {
+            flatpak_updater::setup(app.handle());
             Ok(())
         });
     builder

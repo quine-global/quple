@@ -34,6 +34,12 @@ objc2-foundation = { version = "0.3", features = ["NSBundle", "NSData", "NSError
 objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "bitflags", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 block2 = "0.6"
 
+# Updates on Linux: Flatpak's portal over D-Bus, with GTK dialogs
+# (src/flatpak_updater.rs). Both already come with Tauri on Linux.
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = "5"
+gtk = "0.18"
+
 [features]
 # This feature is used for production builds or when `devPath` points to the
 # filesystem and the built-in dev server is disabled.
