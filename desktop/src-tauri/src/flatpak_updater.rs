@@ -28,6 +28,9 @@ use zbus::blocking::{Connection, Proxy};
 use zbus::zvariant::{OwnedFd, OwnedObjectPath, OwnedValue, Value};
 
 pub const CHECK_FOR_UPDATES_ID: &str = "check-for-updates";
+/// Quple › Quit: our own item, since muda's predefined Quit is unsupported
+/// on GTK (it shows greyed out).
+pub const QUIT_ID: &str = "quit";
 
 const APP_ID: &str = "com.quineglobal.Quple";
 const PORTAL: &str = "org.freedesktop.portal.Flatpak";
@@ -105,7 +108,7 @@ fn add_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         &[
             &check,
             &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::quit(app, None)?,
+            &MenuItem::with_id(app, QUIT_ID, "Quit", true, Some("CmdOrCtrl+Q"))?,
         ],
     )?;
     main.set_menu(Menu::with_items(app, &[&quple])?)?;

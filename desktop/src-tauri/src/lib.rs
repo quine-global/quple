@@ -616,6 +616,8 @@ pub fn run() {
         .on_menu_event(|app, event| {
             if event.id() == flatpak_updater::CHECK_FOR_UPDATES_ID {
                 flatpak_updater::check_for_updates(app);
+            } else if event.id() == flatpak_updater::QUIT_ID {
+                app.exit(0);
             }
         })
         .setup(|app| {
