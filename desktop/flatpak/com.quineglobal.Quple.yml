@@ -7,7 +7,8 @@
 # matches the desktop file (TAURI_CONFIG, below).
 app-id: com.quineglobal.Quple
 runtime: org.gnome.Platform
-# GNOME's runtime has WebKitGTK (webkit2gtk-4.1), which Tauri draws with.
+# GNOME's runtime has WebKitGTK (webkit2gtk-4.1), which Tauri draws with,
+# but without WebRTC; the webkit2gtk-4.1 module below replaces it.
 runtime-version: '50'
 sdk: org.gnome.Sdk
 sdk-extensions:
@@ -21,6 +22,55 @@ finish-args:
   - --socket=pulseaudio
   - --device=all
 modules:
+  # WebKitGTK with WebRTC, so calls run in a window of the app (Jitsi Meet
+  # needs RTCPeerConnection): the runtime's own release (its manifest.json
+  # names this tarball), built the same way but with ENABLE_WEB_RTC, which
+  # WebKitGTK leaves off by default. Its libraries in /app/lib come before
+  # the runtime's in /usr/lib. When the runtime moves to a new WebKitGTK,
+  # move this to the same release.
+  #
+  # The long build (hours, at -j2). flatpak-builder caches it
+  # (the cache volume in flatpak-publish.sh) until this module changes.
+  - name: webkit2gtk-4.1
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DPORT=GTK
+      - -DUSE_GTK4=OFF
+      - -DENABLE_WEB_RTC=ON
+      - -DUSE_GSTREAMER_WEBRTC=ON
+      # As the runtime's: no speech synthesis (no Flite or Spiel there),
+      # the sandbox's helpers at their runtime paths.
+      - -DENABLE_SPEECH_SYNTHESIS=OFF
+      - -DBWRAP_EXECUTABLE=/usr/bin/bwrap
+      - -DDBUS_PROXY_EXECUTABLE=/usr/bin/xdg-dbus-proxy
+      # Nothing Quple uses; less to build.
+      - -DENABLE_DOCUMENTATION=OFF
+      - -DENABLE_INTROSPECTION=OFF
+      - -DENABLE_MINIBROWSER=OFF
+      - -DENABLE_WEBDRIVER=OFF
+      - -DUSE_LIBBACKTRACE=OFF
+      - -DUSE_SYSTEM_SYSPROF_CAPTURE=OFF
+      - -DUSE_SYSTEM_UNIFDEF=OFF
+    build-options:
+      # Debug info would make the link need far more memory than the
+      # runners have.
+      no-debuginfo: true
+      cflags: -g0
+      cxxflags: -g0
+    # A WebKit compile takes ~1 GB, and the runners can be squeezed to 2 GB
+    # (see CARGO_BUILD_JOBS below).
+    make-args:
+      - -j2
+    cleanup:
+      - /include
+      - /lib/pkgconfig
+      - /share/gir-1.0
+    sources:
+      - type: archive
+        url: https://webkitgtk.org/releases/webkitgtk-2.54.3.tar.xz
+        sha256: 2779c1b46f88762e8400650271ba14452dc4e30b37059981552d8b562b7d0862
+
   - name: quple
     buildsystem: simple
     build-options:
@@ -36,7 +86,8 @@ modules:
         # an image build runs beside this: 8 rustc at once got killed.
         CARGO_BUILD_JOBS: '4'
     build-commands:
-      - cd desktop/src-tauri && cargo build --release --locked --features custom-protocol
+      # webkit-webrtc: calls in the app, on the WebKitGTK above.
+      - cd desktop/src-tauri && cargo build --release --locked --features custom-protocol,webkit-webrtc
       - install -Dm755 desktop/src-tauri/target/release/quple /app/bin/quple
       - install -Dm644 desktop/flatpak/com.quineglobal.Quple.desktop /app/share/applications/com.quineglobal.Quple.desktop
       - install -Dm644 desktop/flatpak/com.quineglobal.Quple.metainfo.xml /app/share/metainfo/com.quineglobal.Quple.metainfo.xml

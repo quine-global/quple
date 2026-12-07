@@ -123,11 +123,11 @@ function deviceId() {
 }
 const DEVICE = deviceId();
 /**
- * On Linux, calls open in the browser (lib.rs's MEETING_IN_BROWSER: the
- * Flatpak's WebKitGTK has no WebRTC). Quple can't see or close the call
+ * Whether calls open in the browser (lib.rs's MEETING_IN_BROWSER: Linux
+ * builds whose WebKitGTK has no WebRTC). Quple can't see or close the call
  * there, so you hang up in Quple, and its watchdog goes on the server.
  */
-const IN_BROWSER = /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
+const IN_BROWSER = await invoke("meeting_in_browser");
 /** Said when a call ends while it's still open in the browser. */
 const CLOSE_IN_BROWSER = "Close the call in your browser too.";
 

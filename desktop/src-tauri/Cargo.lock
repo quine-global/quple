@@ -3249,6 +3249,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-sparkle-updater",
  "tokio",
+ "webkit2gtk",
  "zbus",
 ]
 

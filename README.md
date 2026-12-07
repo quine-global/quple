@@ -313,13 +313,23 @@ Quine Linux's Flatpak repo (`flatpak.quineglobal.com`) within about 10
 minutes. Quine Linux preinstalls it from that repo and updates it like its
 other Flatpaks.
 
-**Calls open in the browser**, not in a window of the app: Tauri draws with
-WebKitGTK on Linux, and the GNOME runtime's WebKitGTK (the Flatpak's) is
-built without WebRTC, so Jitsi Meet can't run in it (tested on GNOME 50
-and 51: no `RTCPeerConnection`). Sign-in, contacts and ringing are in the
-app as on the Mac; when a call starts, the meeting opens in the default
-browser (`MEETING_IN_BROWSER` in `lib.rs`). The app can't see or close the
-browser's tab, so:
+**Calls open in a window of the app**, as on the Mac. Tauri draws with
+WebKitGTK on Linux, and the GNOME runtime's WebKitGTK is built without
+WebRTC (no `RTCPeerConnection`), so Jitsi Meet can't run in it. The
+Flatpak therefore builds its own: the `webkit2gtk-4.1` module in the
+manifest is the runtime's own WebKitGTK release with `ENABLE_WEB_RTC` on
+(GStreamer's WebRTC, whose plugins the runtime already has). It goes in
+`/app/lib`, ahead of the runtime's. Quple is built with the `webkit-webrtc`
+Cargo feature to match: the meeting window turns on WebKitGTK's WebRTC and
+media-stream settings and gives the meeting's server the camera and
+microphone. That module is a long build (hours at `-j2`). flatpak-builder
+caches it until the module changes, so bump it along with the runtime's
+WebKitGTK and expect one slow build when you do.
+
+Without `webkit-webrtc` (e.g. `cargo tauri dev` against a distro's
+WebKitGTK), Linux falls back to opening calls in the default browser
+(`MEETING_IN_BROWSER` in `lib.rs`). The app can't see or close the
+browser's tab then, so:
 - You hang up in Quple; when a call ends, it says to close the browser's
   tab too.
 - The watchdog goes on Quple's server alone (`external` in

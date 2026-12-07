@@ -319,11 +319,19 @@ const MEETING_STATE_SCRIPT: &str = r#"
 "#;
 const MEETING_STATE_PREFIX: &str = "quple-state:";
 
-/// On Linux, calls open in the browser instead of a meeting window: the
-/// webview there is WebKitGTK, and the GNOME runtime's (the Flatpak's) is
-/// built without WebRTC, so Jitsi Meet can't run in it. The app then can't
-/// see the room; app.js's watchdog goes on Quple's server alone.
-const MEETING_IN_BROWSER: bool = cfg!(target_os = "linux");
+/// On Linux, calls open in the browser instead of a meeting window, unless
+/// the app is built with `webkit-webrtc`: the webview there is WebKitGTK,
+/// and the GNOME runtime's is built without WebRTC, so Jitsi Meet can't run
+/// in it. The Flatpak bundles its own WebKitGTK with WebRTC and builds with
+/// the feature (desktop/flatpak/). In the browser the app can't see the
+/// room; app.js's watchdog goes on Quple's server alone.
+const MEETING_IN_BROWSER: bool = cfg!(all(target_os = "linux", not(feature = "webkit-webrtc")));
+
+/// Whether calls open in the browser (MEETING_IN_BROWSER), for app.js.
+#[tauri::command]
+fn meeting_in_browser() -> bool {
+    MEETING_IN_BROWSER
+}
 
 /// A meeting window's state, for the main window's watchdog (app.js).
 #[derive(Serialize, Clone)]
@@ -468,7 +476,14 @@ fn open_meeting(
     let app_title = app.clone();
     let room_title = room.clone();
     let title_ = title.clone();
-    let window = web_window(&app, label, url)
+    // WebKitGTK only gives a page WebRTC and getUserMedia when its settings
+    // say so, and Tauri can't set them before the first load: start blank,
+    // and go to the meeting once they're set (below).
+    #[cfg(target_os = "linux")]
+    let first_url: Url = "about:blank".parse().unwrap();
+    #[cfg(not(target_os = "linux"))]
+    let first_url = url.clone();
+    let window = web_window(&app, label, first_url)
         .title(&title)
         .inner_size(1000.0, 700.0)
         .min_inner_size(480.0, 360.0)
@@ -511,9 +526,44 @@ fn open_meeting(
                 }
             });
             false
+        });
+    // WebKitGTK denies the camera and microphone unless asked; WKWebView
+    // asks the user itself. Only the meeting's own server gets them.
+    #[cfg(target_os = "linux")]
+    let window = {
+        let meeting_host = url.host_str().map(str::to_owned);
+        window.on_permission_request(move |webview, kind| {
+            use tauri::webview::{PermissionKind, PermissionResponse};
+            let host = webview.url().ok().and_then(|u| u.host_str().map(str::to_owned));
+            match kind {
+                PermissionKind::Camera | PermissionKind::Microphone | PermissionKind::DisplayCapture
+                    if host.is_some() && host == meeting_host =>
+                {
+                    PermissionResponse::Allow
+                }
+                _ => PermissionResponse::Default,
+            }
         })
+    };
+    let window = window
         .build()
         .map_err(|e| format!("could not open meeting window: {e}"))?;
+
+    #[cfg(target_os = "linux")]
+    {
+        let url = url.clone();
+        window
+            .with_webview(move |webview| {
+                use webkit2gtk::{SettingsExt, WebViewExt};
+                let view = webview.inner();
+                if let Some(settings) = WebViewExt::settings(&view) {
+                    settings.set_enable_webrtc(true);
+                    settings.set_enable_media_stream(true);
+                }
+                view.load_uri(url.as_str());
+            })
+            .map_err(|e| format!("could not open meeting window: {e}"))?;
+    }
 
     // However it closes (its close button, Jitsi's hang-up, the app ending
     // the call), the main window hears of it.
@@ -630,6 +680,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             load_config,
             save_config,
+            meeting_in_browser,
             open_meeting,
             close_meeting,
             rejoin_meeting,

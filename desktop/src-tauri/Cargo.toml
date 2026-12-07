@@ -39,8 +39,14 @@ block2 = "0.6"
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = "5"
 gtk = "0.18"
+# The meeting window's WebRTC and camera settings (open_meeting in lib.rs).
+webkit2gtk = { version = "2", features = ["v2_38"] }
 
 [features]
 # This feature is used for production builds or when `devPath` points to the
 # filesystem and the built-in dev server is disabled.
 custom-protocol = ["tauri/custom-protocol"]
+# Linux: calls in a window of the app, not the browser. Only for a build
+# whose WebKitGTK has WebRTC, like the Flatpak's (desktop/flatpak/); the
+# GNOME runtime's doesn't.
+webkit-webrtc = []
