@@ -21,6 +21,10 @@ finish-args:
   - --socket=fallback-x11
   - --socket=pulseaudio
   - --device=all
+  # The camera, for calls: WebKitGTK lists cameras with GStreamer's device
+  # monitor, which finds none in the sandbox without PipeWire (V4L2's needs
+  # udev, which the sandbox doesn't have), so Jitsi greys out video.
+  - --filesystem=xdg-run/pipewire-0
 modules:
   # WebKitGTK with WebRTC, so calls run in a window of the app (Jitsi Meet
   # needs RTCPeerConnection): the runtime's own release (its manifest.json
