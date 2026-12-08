@@ -221,6 +221,7 @@ func (s *Store) PlaceCall(to, device, deviceName string, inv Invite) (_ Invite, 
 			return *theirs, true
 		}
 	}
+	s.supersede(inv.From, to, now)
 	inv.CreatedAt = now
 	inv.delivered = map[string]bool{}
 	inv.callerDevice = device
@@ -236,6 +237,24 @@ func (s *Store) PlaceCall(to, device, deviceName string, inv Invite) (_ Invite, 
 	}
 	s.calls[inv.MeetingID] = c
 	return inv, false
+}
+
+// supersede ends from's earlier calls to `to` that are still ringing (not
+// answered, hung up or forgotten): calling someone again replaces them. A
+// caller's app that quit or restarted mid-ring never hung up its call, and
+// the callee's app, opened from that call's notification, would ring and
+// answer it while the caller waits on the new one. Callers hold mu.
+func (s *Store) supersede(from, to string, now time.Time) {
+	for _, inv := range s.invites[to] {
+		if inv.From != from {
+			continue
+		}
+		if c, ok := s.calls[inv.MeetingID]; ok && c.endedBy == "" && c.sides[calleeSide].seen.IsZero() {
+			c.endedBy = from
+			c.endedOn = callerSide
+			c.touched = now
+		}
+	}
 }
 
 // ringingFrom returns the newest call from `from` still ringing for me (not

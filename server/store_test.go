@@ -58,3 +58,34 @@ func TestIdleCallsAreForgotten(t *testing.T) {
 		t.Fatalf("heartbeat on an idle call: %v, want errNoCall", err)
 	}
 }
+
+// An app that quit mid-ring never hung up; calling again replaces that
+// call, so the callee rings (and answers) only the one the caller is on.
+func TestCallingAgainReplacesTheRingingCall(t *testing.T) {
+	s := NewStore()
+	old, _ := s.PlaceCall("bob", "alice-mac", "Mac", Invite{From: "alice", MeetingID: newMeetingID()})
+	carol, _ := s.PlaceCall("bob", "carol-mac", "Mac", Invite{From: "carol", MeetingID: newMeetingID()})
+	answered, _ := s.PlaceCall("dave", "alice-mac", "Mac", Invite{From: "alice", MeetingID: newMeetingID()})
+	if _, err := s.CallHeartbeat(answered.MeetingID, "dave", Heartbeat{Device: "dave-phone"}); err != nil {
+		t.Fatal(err)
+	}
+
+	again, _ := s.PlaceCall("bob", "alice-mac", "Mac", Invite{From: "alice", MeetingID: newMeetingID()})
+	s.PlaceCall("dave", "alice-mac", "Mac", Invite{From: "alice", MeetingID: newMeetingID()})
+
+	got := s.PendingInvites("bob", "bob-phone")
+	if len(got) != 2 || got[0].MeetingID != carol.MeetingID || got[1].MeetingID != again.MeetingID {
+		t.Fatalf("PendingInvites = %+v, want carol's call and alice's new one", got)
+	}
+	if st, err := s.CallStatus(old.MeetingID, "alice", "alice-mac"); err != nil || st.EndedBy != "alice" {
+		t.Fatalf("old call: %+v, %v; want ended by alice", st, err)
+	}
+	// Bob's app that already rang for the old call hears it's over.
+	if st, _ := s.CallStatus(old.MeetingID, "bob", "bob-mac"); st.EndedBy == "" {
+		t.Fatal("old call still ringing for bob")
+	}
+	// An answered call isn't touched by calling that person again.
+	if st, _ := s.CallStatus(answered.MeetingID, "alice", "alice-mac"); st.EndedBy != "" {
+		t.Fatalf("answered call ended: %+v", st)
+	}
+}

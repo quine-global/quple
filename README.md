@@ -55,6 +55,11 @@ other and agree on a meeting room.
    ("Answered on your Mac"). A call that was hung up or has run out
    doesn't count: calling back then rings as a new call.
 
+   **Calling again** someone your call is still ringing replaces it: the
+   server ends your earlier unanswered calls to them, so their app rings
+   (and answers) only the call you're waiting on. That covers a Quple that
+   quit or restarted mid-ring and never hung up.
+
    **Calling yourself** (typing your own username), from your Mac to your
    iPhone or back: your other devices ring, not the one calling. The
    server tells the two sides apart by device rather than username (the
