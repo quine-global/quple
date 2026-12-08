@@ -1,6 +1,6 @@
 # Dependabot on the forge (quine-global/dependabot-core, forgejo/README.md):
 # Dependabot's version 2 format; every daily run checks everything (no
-# schedules, groups or ignore rules yet).
+# schedules).
 version: 2
 updates:
   - package-ecosystem: cargo
@@ -11,5 +11,9 @@ updates:
     directory: /server
   - package-ecosystem: npm
     directory: /mobile
+    ignore:
+      # @jitsi/react-native-sdk pins it exactly (4.23.0 in 13.3.0-13.4.1):
+      # it moves when the SDK does.
+      - dependency-name: react-native-screens
   - package-ecosystem: bundler
     directory: /mobile
