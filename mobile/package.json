@@ -32,7 +32,7 @@
     "react-native-keychain": "11.0.0",
     "react-native-orientation-locker": "https://github.com/jitsi/react-native-orientation-locker.git#0c42e6f8e9d86397b14b3f03f0ed9b2b73211333",
     "react-native-pager-view": "9.0.4",
-    "react-native-performance": "6.0.0",
+    "react-native-performance": "7.0.0",
     "react-native-safe-area-context": "5.9.1",
     "react-native-screens": "4.23.0",
     "react-native-sound": "https://github.com/jitsi/react-native-sound.git#bc92152667a628120374c1324fc9e44f697c3192",
