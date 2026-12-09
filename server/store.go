@@ -34,14 +34,14 @@ const presenceWindow = 90 * time.Second
 // polling within it (an app opened from the notification) still rings.
 const inviteTTL = 2 * time.Minute
 
-// callIdleTTL is how long a call's state is kept after anyone last touched
+// vcallIdleTTL is how long a call's state is kept after anyone last touched
 // it (placed it, sent a heartbeat, hung up).
-const callIdleTTL = 10 * time.Minute
+const vcallIdleTTL = 10 * time.Minute
 
 var (
-	errNoCall     = errors.New("no such call")
+	errNoVcall    = errors.New("no such call")
 	errNotParty   = errors.New("not your call")
-	errCallEnded  = errors.New("that call has ended")
+	errVcallEnded = errors.New("that call has ended")
 	errNeedDevice = errors.New("calling yourself needs your app to say which device it is: update Quple")
 	errSelfMove   = errors.New("a call to yourself can't be moved")
 )
@@ -63,7 +63,7 @@ const (
 // yourself (from your Mac to your iPhone), both are you, and the device
 // says it: the caller's device is the caller's side, and the first other
 // device to answer is the callee's.
-type call struct {
+type vcall struct {
 	sides    [2]side
 	jitsiURL string
 	endedBy  string // who hung up (or declined), "" while the call is on
@@ -81,11 +81,11 @@ type side struct {
 	seen time.Time
 	// holder is which of the user's devices has this side: the device that
 	// placed the call, or the first to send a heartbeat, until another
-	// moves it (MoveCall).
+	// moves it (MoveVcall).
 	holder *holder
 }
 
-func (c *call) self() bool { return c.sides[callerSide].user == c.sides[calleeSide].user }
+func (c *vcall) self() bool { return c.sides[callerSide].user == c.sides[calleeSide].user }
 
 // recentPollWindow: a user whose app polled (or sent a heartbeat) this
 // recently has Quple open, and it rings by itself; no notification.
@@ -104,7 +104,7 @@ type holder struct {
 const movedJoinedWindow = 10 * time.Second
 
 // activeWindow is how recently a party must have sent a heartbeat for their
-// call to be offered to their other devices (ActiveCalls).
+// call to be offered to their other devices (ActiveVcalls).
 const activeWindow = 15 * time.Second
 
 // Heartbeat is what a call screen says about itself. Device is empty from
@@ -116,8 +116,8 @@ type Heartbeat struct {
 }
 
 // ActiveCall is a call of yours that's on another of your devices, which
-// this one can take over (MoveCall).
-type ActiveCall struct {
+// this one can take over (MoveVcall).
+type ActiveVcall struct {
 	MeetingID string `json:"meetingId"`
 	Peer      string `json:"peer"`
 	JitsiURL  string `json:"jitsiUrl"`
@@ -125,8 +125,8 @@ type ActiveCall struct {
 	Device string `json:"device"`
 }
 
-// CallStatus is a call as one of its sides sees it.
-type CallStatus struct {
+// VcallStatus is a call as one of its sides sees it.
+type VcallStatus struct {
 	Peer string `json:"peer"`
 	// PeerSeenMsAgo is how long ago the other side last sent a heartbeat;
 	// null when it never has (a callee who hasn't answered).
@@ -154,14 +154,14 @@ type Store struct {
 	mu       sync.Mutex
 	lastSeen map[string]time.Time
 	invites  map[string][]*Invite
-	calls    map[string]*call
+	vcalls   map[string]*vcall
 }
 
 func NewStore() *Store {
 	return &Store{
 		lastSeen: make(map[string]time.Time),
 		invites:  make(map[string][]*Invite),
-		calls:    make(map[string]*call),
+		vcalls:   make(map[string]*vcall),
 	}
 }
 
@@ -184,7 +184,7 @@ func (s *Store) PolledRecently(username string) bool {
 func (s *Store) MarkNotified(meetingID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if c, ok := s.calls[meetingID]; ok {
+	if c, ok := s.vcalls[meetingID]; ok {
 		c.notified = true
 	}
 }
@@ -197,7 +197,7 @@ func (s *Store) IsOnline(username string) bool {
 	return ok && time.Since(t) < presenceWindow
 }
 
-// PlaceCall queues inv for every device of to, stamping its creation time,
+// PlaceVcall queues inv for every device of to, stamping its creation time,
 // and starts the call's state with the caller already in it, on device
 // (its name: deviceName) when the app said which it is.
 //
@@ -206,14 +206,14 @@ func (s *Store) IsOnline(username string) bool {
 // instead, on device, and joined is true. The returned invite is then to's
 // (its meeting and Jitsi server). Only for apps that say which device they
 // are, and not for calls to yourself.
-func (s *Store) PlaceCall(to, device, deviceName string, inv Invite) (_ Invite, joined bool) {
+func (s *Store) PlaceVcall(to, device, deviceName string, inv Invite) (_ Invite, joined bool) {
 	now := time.Now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.sweepCalls(now)
+	s.sweepVcalls(now)
 	if device != "" && to != inv.From {
 		if theirs := s.ringingFrom(to, inv.From, now); theirs != nil {
-			c := s.calls[theirs.MeetingID]
+			c := s.vcalls[theirs.MeetingID]
 			c.sides[calleeSide].seen = now
 			c.sides[calleeSide].holder = &holder{device: device, name: deviceName, seen: now}
 			c.touched = now
@@ -226,7 +226,7 @@ func (s *Store) PlaceCall(to, device, deviceName string, inv Invite) (_ Invite, 
 	inv.delivered = map[string]bool{}
 	inv.callerDevice = device
 	s.invites[to] = append(s.invites[to], &inv)
-	c := &call{
+	c := &vcall{
 		sides:    [2]side{{user: inv.From, seen: now}, {user: to}},
 		jitsiURL: inv.JitsiURL,
 		endedOn:  noSide,
@@ -235,7 +235,7 @@ func (s *Store) PlaceCall(to, device, deviceName string, inv Invite) (_ Invite, 
 	if device != "" {
 		c.sides[callerSide].holder = &holder{device: device, name: deviceName, seen: now}
 	}
-	s.calls[inv.MeetingID] = c
+	s.vcalls[inv.MeetingID] = c
 	return inv, false
 }
 
@@ -249,7 +249,7 @@ func (s *Store) supersede(from, to string, now time.Time) {
 		if inv.From != from {
 			continue
 		}
-		if c, ok := s.calls[inv.MeetingID]; ok && c.endedBy == "" && c.sides[calleeSide].seen.IsZero() {
+		if c, ok := s.vcalls[inv.MeetingID]; ok && c.endedBy == "" && c.sides[calleeSide].seen.IsZero() {
 			c.endedBy = from
 			c.endedOn = callerSide
 			c.touched = now
@@ -267,18 +267,18 @@ func (s *Store) ringingFrom(from, me string, now time.Time) *Invite {
 		if inv.From != from || !inv.CreatedAt.After(cutoff) {
 			continue
 		}
-		if c, ok := s.calls[inv.MeetingID]; ok && c.endedBy == "" && c.sides[calleeSide].seen.IsZero() {
+		if c, ok := s.vcalls[inv.MeetingID]; ok && c.endedBy == "" && c.sides[calleeSide].seen.IsZero() {
 			return inv
 		}
 	}
 	return nil
 }
 
-// sweepCalls forgets calls nobody has touched in callIdleTTL. Callers hold mu.
-func (s *Store) sweepCalls(now time.Time) {
-	for id, c := range s.calls {
-		if now.Sub(c.touched) > callIdleTTL {
-			delete(s.calls, id)
+// sweepVcalls forgets calls nobody has touched in vcallIdleTTL. Callers hold mu.
+func (s *Store) sweepVcalls(now time.Time) {
+	for id, c := range s.vcalls {
+		if now.Sub(c.touched) > vcallIdleTTL {
+			delete(s.vcalls, id)
 		}
 	}
 }
@@ -286,11 +286,11 @@ func (s *Store) sweepCalls(now time.Time) {
 // party returns meetingID's call and which side of it me's device is on.
 // Between two people that's me's; in a call to yourself, the device
 // decides (see call). Callers hold mu.
-func (s *Store) party(meetingID, me, device string, now time.Time) (*call, int, error) {
-	s.sweepCalls(now)
-	c, ok := s.calls[meetingID]
+func (s *Store) party(meetingID, me, device string, now time.Time) (*vcall, int, error) {
+	s.sweepVcalls(now)
+	c, ok := s.vcalls[meetingID]
 	if !ok {
-		return nil, noSide, errNoCall
+		return nil, noSide, errNoVcall
 	}
 	if !c.self() {
 		switch me {
@@ -316,9 +316,9 @@ func (s *Store) party(meetingID, me, device string, now time.Time) (*call, int, 
 }
 
 // status is the call as a device on side `on` sees it.
-func (c *call) status(on int, now time.Time) CallStatus {
+func (c *vcall) status(on int, now time.Time) VcallStatus {
 	peer := c.sides[1-on]
-	st := CallStatus{Peer: peer.user, EndedBy: c.endedBy, PeerEnded: c.endedOn == 1-on}
+	st := VcallStatus{Peer: peer.user, EndedBy: c.endedBy, PeerEnded: c.endedOn == 1-on}
 	if !peer.seen.IsZero() {
 		ms := now.Sub(peer.seen).Milliseconds()
 		st.PeerSeenMsAgo = &ms
@@ -326,16 +326,16 @@ func (c *call) status(on int, now time.Time) CallStatus {
 	return st
 }
 
-// CallHeartbeat records that me's call screen is up for meetingID on
+// VcallHeartbeat records that me's call screen is up for meetingID on
 // hb.Device (which also counts as presence) and returns the call as that
 // device sees it. The first device of a side to send one holds that side.
-func (s *Store) CallHeartbeat(meetingID, me string, hb Heartbeat) (CallStatus, error) {
+func (s *Store) VcallHeartbeat(meetingID, me string, hb Heartbeat) (VcallStatus, error) {
 	now := time.Now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c, on, err := s.party(meetingID, me, hb.Device, now)
 	if err != nil {
-		return CallStatus{}, err
+		return VcallStatus{}, err
 	}
 	sd := &c.sides[on]
 	sd.seen = now
@@ -360,38 +360,38 @@ func (s *Store) CallHeartbeat(meetingID, me string, hb Heartbeat) (CallStatus, e
 	return st, nil
 }
 
-// MoveCall puts me's side of meetingID on device: its other device leaves
-// once this one has joined the room (CallHeartbeat's MovedTo).
-func (s *Store) MoveCall(meetingID, me, device, name string) (ActiveCall, error) {
+// MoveVcall puts me's side of meetingID on device: its other device leaves
+// once this one has joined the room (VcallHeartbeat's MovedTo).
+func (s *Store) MoveVcall(meetingID, me, device, name string) (ActiveVcall, error) {
 	now := time.Now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c, on, err := s.party(meetingID, me, device, now)
 	if err != nil {
-		return ActiveCall{}, err
+		return ActiveVcall{}, err
 	}
 	if c.self() {
-		return ActiveCall{}, errSelfMove
+		return ActiveVcall{}, errSelfMove
 	}
 	if c.endedBy != "" {
-		return ActiveCall{}, errCallEnded
+		return ActiveVcall{}, errVcallEnded
 	}
 	c.sides[on].holder = &holder{device: device, name: name, seen: now}
 	c.touched = now
-	return ActiveCall{MeetingID: meetingID, Peer: c.sides[1-on].user, JitsiURL: c.jitsiURL, Device: name}, nil
+	return ActiveVcall{MeetingID: meetingID, Peer: c.sides[1-on].user, JitsiURL: c.jitsiURL, Device: name}, nil
 }
 
-// ActiveCalls lists me's calls in progress on a device other than device:
+// ActiveVcalls lists me's calls in progress on a device other than device:
 // answered, not hung up, and with a heartbeat from me's side in
 // activeWindow. Not calls to yourself (they're on two of your devices
 // already).
-func (s *Store) ActiveCalls(me, device string) []ActiveCall {
+func (s *Store) ActiveVcalls(me, device string) []ActiveVcall {
 	now := time.Now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.sweepCalls(now)
-	list := []ActiveCall{}
-	for id, c := range s.calls {
+	s.sweepVcalls(now)
+	list := []ActiveVcall{}
+	for id, c := range s.vcalls {
 		if c.self() || c.endedBy != "" {
 			continue
 		}
@@ -415,22 +415,22 @@ func (s *Store) ActiveCalls(me, device string) []ActiveCall {
 			}
 			name = h.name
 		}
-		list = append(list, ActiveCall{MeetingID: id, Peer: peer.user, JitsiURL: c.jitsiURL, Device: name})
+		list = append(list, ActiveVcall{MeetingID: id, Peer: peer.user, JitsiURL: c.jitsiURL, Device: name})
 	}
 	return list
 }
 
-// CallStatus returns meetingID as me's device sees it, without counting as
+// VcallStatus returns meetingID as me's device sees it, without counting as
 // a heartbeat: a callee's devices check it while ringing (has the caller
 // given up? has another of mine answered?), and a heartbeat would mean
 // "answered".
-func (s *Store) CallStatus(meetingID, me, device string) (CallStatus, error) {
+func (s *Store) VcallStatus(meetingID, me, device string) (VcallStatus, error) {
 	now := time.Now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c, on, err := s.party(meetingID, me, device, now)
 	if err != nil {
-		return CallStatus{}, err
+		return VcallStatus{}, err
 	}
 	st := c.status(on, now)
 	if h := c.sides[on].holder; on == calleeSide && h != nil && h.device != device && device != "" {
@@ -477,7 +477,7 @@ func (s *Store) PendingInvites(username, device string) []Invite {
 	keep := s.invites[username][:0]
 	fresh := []Invite{}
 	for _, inv := range s.invites[username] {
-		c, ok := s.calls[inv.MeetingID]
+		c, ok := s.vcalls[inv.MeetingID]
 		if !inv.CreatedAt.After(cutoff) || !ok || c.endedBy != "" || !c.sides[calleeSide].seen.IsZero() {
 			continue // gone for every device
 		}

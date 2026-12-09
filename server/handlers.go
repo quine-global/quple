@@ -61,8 +61,8 @@ func (a *App) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("/me", withCORS(a.requireAuth(a.handleMe)))
 	mux.HandleFunc("/register", withCORS(a.requireAuth(a.handleRegister)))
 	mux.HandleFunc("/poll", withCORS(a.requireAuth(a.handlePoll)))
-	mux.HandleFunc("/call", withCORS(a.requireAuth(a.handleCall)))
-	mux.HandleFunc("/calls/{id}", withCORS(a.requireAuth(a.handleCallStatus)))
+	mux.HandleFunc("/call", withCORS(a.requireAuth(a.handleVcall)))
+	mux.HandleFunc("/calls/{id}", withCORS(a.requireAuth(a.handleVcallStatus)))
 	mux.HandleFunc("/calls/{id}/heartbeat", withCORS(a.requireAuth(a.handleHeartbeat)))
 	mux.HandleFunc("/calls/{id}/hangup", withCORS(a.requireAuth(a.handleHangUp)))
 	mux.HandleFunc("/calls/{id}/move", withCORS(a.requireAuth(a.handleMove)))
@@ -141,17 +141,17 @@ func (a *App) handlePoll(w http.ResponseWriter, r *http.Request, me string) {
 	body := map[string]any{"invites": a.store.PendingInvites(me, device)}
 	// With ?device=, also your calls on your other devices, to move here.
 	if device != "" {
-		body["calls"] = a.store.ActiveCalls(me, device)
+		body["calls"] = a.store.ActiveVcalls(me, device)
 	}
 	writeJSON(w, http.StatusOK, body)
 }
 
-// handleCall starts a call from the caller to another user (all of whose
+// handleVcall starts a call from the caller to another user (all of whose
 // devices ring), or to themselves (their other devices ring), on whichever
 // Jitsi Meet server the caller picks (the default if none). Jitsi servers
 // don't need any credentials from us: both sides just open the same room.
 // POST {"to": "bob", "jitsiUrl": "https://meet.jit.si", "device": "...", "name": "Mac"}
-func (a *App) handleCall(w http.ResponseWriter, r *http.Request, me string) {
+func (a *App) handleVcall(w http.ResponseWriter, r *http.Request, me string) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "POST only")
 		return
@@ -185,7 +185,7 @@ func (a *App) handleCall(w http.ResponseWriter, r *http.Request, me string) {
 	}
 
 	a.store.Touch(me)
-	inv, joined := a.store.PlaceCall(to, body.Device, body.Name, Invite{From: me, MeetingID: newMeetingID(), JitsiURL: jitsiURL})
+	inv, joined := a.store.PlaceVcall(to, body.Device, body.Name, Invite{From: me, MeetingID: newMeetingID(), JitsiURL: jitsiURL})
 	if joined {
 		// They were already calling us: that's their call, answered. Go
 		// straight into it (on their Jitsi server); nobody rings.
@@ -211,16 +211,16 @@ func (a *App) handleCall(w http.ResponseWriter, r *http.Request, me string) {
 	writeJSON(w, http.StatusOK, map[string]any{"meetingId": inv.MeetingID, "jitsiUrl": jitsiURL, "notified": notified})
 }
 
-// writeCallError answers for a call the caller can't touch.
-func writeCallError(w http.ResponseWriter, err error) {
+// writeVcallError answers for a call the caller can't touch.
+func writeVcallError(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, errNoCall):
+	case errors.Is(err, errNoVcall):
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, errNotParty):
 		writeError(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, errNeedDevice):
 		writeError(w, http.StatusBadRequest, err.Error())
-	case errors.Is(err, errCallEnded), errors.Is(err, errSelfMove):
+	case errors.Is(err, errVcallEnded), errors.Is(err, errSelfMove):
 		writeError(w, http.StatusConflict, err.Error())
 	default:
 		writeError(w, http.StatusInternalServerError, err.Error())
@@ -244,25 +244,25 @@ func (a *App) handleHeartbeat(w http.ResponseWriter, r *http.Request, me string)
 			return
 		}
 	}
-	st, err := a.store.CallHeartbeat(r.PathValue("id"), me, hb)
+	st, err := a.store.VcallHeartbeat(r.PathValue("id"), me, hb)
 	if err != nil {
-		writeCallError(w, err)
+		writeVcallError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, st)
 }
 
-// handleCallStatus is the call as the caller's device sees it, without
+// handleVcallStatus is the call as the caller's device sees it, without
 // counting as a heartbeat (answering): for a device that's still ringing.
 // GET /calls/{id}[?device=...]
-func (a *App) handleCallStatus(w http.ResponseWriter, r *http.Request, me string) {
+func (a *App) handleVcallStatus(w http.ResponseWriter, r *http.Request, me string) {
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "GET only")
 		return
 	}
-	st, err := a.store.CallStatus(r.PathValue("id"), me, r.URL.Query().Get("device"))
+	st, err := a.store.VcallStatus(r.PathValue("id"), me, r.URL.Query().Get("device"))
 	if err != nil {
-		writeCallError(w, err)
+		writeVcallError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, st)
@@ -284,9 +284,9 @@ func (a *App) handleMove(w http.ResponseWriter, r *http.Request, me string) {
 		writeError(w, http.StatusBadRequest, `need {"device": ..., "name": ...}`)
 		return
 	}
-	ac, err := a.store.MoveCall(r.PathValue("id"), me, body.Device, body.Name)
+	ac, err := a.store.MoveVcall(r.PathValue("id"), me, body.Device, body.Name)
 	if err != nil {
-		writeCallError(w, err)
+		writeVcallError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, ac)
@@ -311,7 +311,7 @@ func (a *App) handleHangUp(w http.ResponseWriter, r *http.Request, me string) {
 	}
 	missedBy, err := a.store.HangUp(r.PathValue("id"), me, body.Device)
 	if err != nil {
-		writeCallError(w, err)
+		writeVcallError(w, err)
 		return
 	}
 	if missedBy != "" {

@@ -90,9 +90,9 @@ func TestTopicInMe(t *testing.T) {
 func TestNotifiesClosedApp(t *testing.T) {
 	srv, got := newNotifyingApp(t)
 	_, bob := do(t, srv, "bob", "GET", "/me", "")
-	_, call := do(t, srv, "alice", "POST", "/call", `{"to":"bob"}`)
-	if call["notified"] != true {
-		t.Fatalf("call: %v", call)
+	_, vcall := do(t, srv, "alice", "POST", "/call", `{"to":"bob"}`)
+	if vcall["notified"] != true {
+		t.Fatalf("call: %v", vcall)
 	}
 	p := next(t, got)
 	if p.topic != bob["ntfyTopic"] || p.auth != "Bearer tk_test" || p.priority != "5" || p.click != appURL || !strings.Contains(p.body, "alice is calling") {
@@ -100,7 +100,7 @@ func TestNotifiesClosedApp(t *testing.T) {
 	}
 
 	// Alice gives up before bob answers: he gets a missed call.
-	do(t, srv, "alice", "POST", "/calls/"+call["meetingId"].(string)+"/hangup", "")
+	do(t, srv, "alice", "POST", "/calls/"+vcall["meetingId"].(string)+"/hangup", "")
 	if p = next(t, got); p.topic != bob["ntfyTopic"] || p.body != "Missed call from alice" {
 		t.Fatalf("missed call: %+v", p)
 	}
@@ -109,24 +109,24 @@ func TestNotifiesClosedApp(t *testing.T) {
 func TestNoNotificationWhenAppIsOpen(t *testing.T) {
 	srv, got := newNotifyingApp(t)
 	do(t, srv, "bob", "GET", "/poll", "") // bob's app is open
-	if _, call := do(t, srv, "alice", "POST", "/call", `{"to":"bob"}`); call["notified"] != false {
-		t.Fatalf("call: %v", call)
+	if _, vcall := do(t, srv, "alice", "POST", "/call", `{"to":"bob"}`); vcall["notified"] != false {
+		t.Fatalf("call: %v", vcall)
 	}
 	nothing(t, got)
 }
 
-func TestNoMissedCallOnceAnswered(t *testing.T) {
+func TestNoMissedVcallOnceAnswered(t *testing.T) {
 	srv, got := newNotifyingApp(t)
-	_, call := do(t, srv, "alice", "POST", "/call", `{"to":"bob"}`)
+	_, vcall := do(t, srv, "alice", "POST", "/call", `{"to":"bob"}`)
 	next(t, got) // "alice is calling"
-	path := "/calls/" + call["meetingId"].(string)
+	path := "/calls/" + vcall["meetingId"].(string)
 	do(t, srv, "bob", "POST", path+"/heartbeat", "") // answered
 	do(t, srv, "alice", "POST", path+"/hangup", "")
 	nothing(t, got)
 
 	// Nor when the callee declines (his app showed it already).
-	_, call = do(t, srv, "carol", "POST", "/call", `{"to":"dave"}`)
+	_, vcall = do(t, srv, "carol", "POST", "/call", `{"to":"dave"}`)
 	next(t, got)
-	do(t, srv, "dave", "POST", "/calls/"+call["meetingId"].(string)+"/hangup", "")
+	do(t, srv, "dave", "POST", "/calls/"+vcall["meetingId"].(string)+"/hangup", "")
 	nothing(t, got)
 }

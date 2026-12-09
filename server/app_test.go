@@ -76,34 +76,34 @@ func TestAuth(t *testing.T) {
 	}
 }
 
-func TestCallOnDefaultServer(t *testing.T) {
+func TestVcallOnDefaultServer(t *testing.T) {
 	srv := newTestApp(t)
-	status, call := do(t, srv, "alice", "POST", "/call", `{"to":"Bob"}`)
-	if status != 200 || call["jitsiUrl"] != "https://meet.jit.si" || call["meetingId"] == "" {
-		t.Fatalf("call: %d %v", status, call)
+	status, vcall := do(t, srv, "alice", "POST", "/call", `{"to":"Bob"}`)
+	if status != 200 || vcall["jitsiUrl"] != "https://meet.jit.si" || vcall["meetingId"] == "" {
+		t.Fatalf("call: %d %v", status, vcall)
 	}
 	_, poll := do(t, srv, "bob", "GET", "/poll", "")
 	inv := poll["invites"].([]any)[0].(map[string]any)
-	if inv["from"] != "alice" || inv["jitsiUrl"] != "https://meet.jit.si" || inv["meetingId"] != call["meetingId"] {
+	if inv["from"] != "alice" || inv["jitsiUrl"] != "https://meet.jit.si" || inv["meetingId"] != vcall["meetingId"] {
 		t.Fatalf("invite: %v", inv)
 	}
 }
 
-func TestCallOnAnotherServer(t *testing.T) {
+func TestVcallOnAnotherServer(t *testing.T) {
 	srv := newTestApp(t)
 	// The caller picks any Jitsi; the callee is sent to the same one.
-	status, call := do(t, srv, "alice", "POST", "/call", `{"to":"bob","jitsiUrl":"Jitsi.Example.org/"}`)
-	if status != 200 || call["jitsiUrl"] != "https://jitsi.example.org" {
-		t.Fatalf("call: %d %v", status, call)
+	status, vcall := do(t, srv, "alice", "POST", "/call", `{"to":"bob","jitsiUrl":"Jitsi.Example.org/"}`)
+	if status != 200 || vcall["jitsiUrl"] != "https://jitsi.example.org" {
+		t.Fatalf("call: %d %v", status, vcall)
 	}
 	_, poll := do(t, srv, "bob", "GET", "/poll", "")
 	inv := poll["invites"].([]any)[0].(map[string]any)
-	if inv["jitsiUrl"] != "https://jitsi.example.org" || inv["meetingId"] != call["meetingId"] {
+	if inv["jitsiUrl"] != "https://jitsi.example.org" || inv["meetingId"] != vcall["meetingId"] {
 		t.Fatalf("invite: %v", inv)
 	}
 }
 
-func TestCallValidation(t *testing.T) {
+func TestVcallValidation(t *testing.T) {
 	srv := newTestApp(t)
 	for _, tc := range []struct{ body, why string }{
 		{`{"to":"alice"}`, "self"},
@@ -150,10 +150,10 @@ func TestContacts(t *testing.T) {
 	}
 }
 
-func TestCallHeartbeatAndHangUp(t *testing.T) {
+func TestVcallHeartbeatAndHangUp(t *testing.T) {
 	srv := newTestApp(t)
-	_, call := do(t, srv, "alice", "POST", "/call", `{"to":"bob"}`)
-	id := call["meetingId"].(string)
+	_, vcall := do(t, srv, "alice", "POST", "/call", `{"to":"bob"}`)
+	id := vcall["meetingId"].(string)
 	path := "/calls/" + id
 
 	// The callee hasn't answered: the caller sees them as never seen.
@@ -196,8 +196,8 @@ func TestCallHeartbeatAndHangUp(t *testing.T) {
 
 func TestHeartbeatCountsAsPresence(t *testing.T) {
 	srv := newTestApp(t)
-	_, call := do(t, srv, "alice", "POST", "/call", `{"to":"bob"}`)
-	do(t, srv, "bob", "POST", "/calls/"+call["meetingId"].(string)+"/heartbeat", "")
+	_, vcall := do(t, srv, "alice", "POST", "/call", `{"to":"bob"}`)
+	do(t, srv, "bob", "POST", "/calls/"+vcall["meetingId"].(string)+"/heartbeat", "")
 	do(t, srv, "alice", "POST", "/contacts", `{"username":"bob"}`)
 	_, list := do(t, srv, "alice", "GET", "/contacts", "")
 	if c := list["contacts"].([]any)[0].(map[string]any); c["online"] != true {
@@ -207,8 +207,8 @@ func TestHeartbeatCountsAsPresence(t *testing.T) {
 
 func TestRingingAndCancel(t *testing.T) {
 	srv := newTestApp(t)
-	_, call := do(t, srv, "alice", "POST", "/call", `{"to":"bob"}`)
-	path := "/calls/" + call["meetingId"].(string)
+	_, vcall := do(t, srv, "alice", "POST", "/call", `{"to":"bob"}`)
+	path := "/calls/" + vcall["meetingId"].(string)
 
 	// Bob's phone, ringing, checks the call: that isn't answering it.
 	if status, st := do(t, srv, "bob", "GET", path, ""); status != 200 || st["peer"] != "alice" || st["endedBy"] != "" {
@@ -228,20 +228,20 @@ func TestRingingAndCancel(t *testing.T) {
 	}
 }
 
-func TestCancelledCallIsNotDelivered(t *testing.T) {
+func TestCancelledVcallIsNotDelivered(t *testing.T) {
 	srv := newTestApp(t)
-	_, call := do(t, srv, "alice", "POST", "/call", `{"to":"bob"}`)
-	do(t, srv, "alice", "POST", "/calls/"+call["meetingId"].(string)+"/hangup", "")
+	_, vcall := do(t, srv, "alice", "POST", "/call", `{"to":"bob"}`)
+	do(t, srv, "alice", "POST", "/calls/"+vcall["meetingId"].(string)+"/hangup", "")
 	// Bob's app polls only now: there's nothing to ring for.
 	if _, poll := do(t, srv, "bob", "GET", "/poll", ""); len(poll["invites"].([]any)) != 0 {
 		t.Fatalf("cancelled call delivered: %v", poll)
 	}
 }
 
-func TestMoveCallBetweenDevices(t *testing.T) {
+func TestMoveVcallBetweenDevices(t *testing.T) {
 	srv := newTestApp(t)
-	_, call := do(t, srv, "alice", "POST", "/call", `{"to":"bob"}`)
-	id := call["meetingId"].(string)
+	_, vcall := do(t, srv, "alice", "POST", "/call", `{"to":"bob"}`)
+	id := vcall["meetingId"].(string)
 	path := "/calls/" + id
 	phone := `{"device":"alice-phone","name":"iPhone","joined":true}`
 
@@ -251,11 +251,11 @@ func TestMoveCallBetweenDevices(t *testing.T) {
 
 	// Her Mac sees the call on her iPhone; the iPhone doesn't see its own.
 	_, poll := do(t, srv, "alice", "GET", "/poll?device=alice-mac", "")
-	calls := poll["calls"].([]any)
-	if len(calls) != 1 {
+	vcalls := poll["calls"].([]any)
+	if len(vcalls) != 1 {
 		t.Fatalf("mac sees %v", poll)
 	}
-	if c := calls[0].(map[string]any); c["meetingId"] != id || c["peer"] != "bob" || c["device"] != "iPhone" || c["jitsiUrl"] != "https://meet.jit.si" {
+	if c := vcalls[0].(map[string]any); c["meetingId"] != id || c["peer"] != "bob" || c["device"] != "iPhone" || c["jitsiUrl"] != "https://meet.jit.si" {
 		t.Fatalf("active call: %v", c)
 	}
 	if _, poll = do(t, srv, "alice", "GET", "/poll?device=alice-phone", ""); len(poll["calls"].([]any)) != 0 {
@@ -303,10 +303,10 @@ func TestMoveCallBetweenDevices(t *testing.T) {
 	}
 }
 
-func TestUnansweredCallIsNotOffered(t *testing.T) {
+func TestUnansweredVcallIsNotOffered(t *testing.T) {
 	srv := newTestApp(t)
-	_, call := do(t, srv, "alice", "POST", "/call", `{"to":"bob"}`)
-	do(t, srv, "alice", "POST", "/calls/"+call["meetingId"].(string)+"/heartbeat", `{"device":"alice-phone","name":"iPhone"}`)
+	_, vcall := do(t, srv, "alice", "POST", "/call", `{"to":"bob"}`)
+	do(t, srv, "alice", "POST", "/calls/"+vcall["meetingId"].(string)+"/heartbeat", `{"device":"alice-phone","name":"iPhone"}`)
 	// Still ringing: nothing to move to the Mac yet.
 	if _, poll := do(t, srv, "alice", "GET", "/poll?device=alice-mac", ""); len(poll["calls"].([]any)) != 0 {
 		t.Fatalf("ringing call offered: %v", poll)
@@ -319,8 +319,8 @@ func TestUnansweredCallIsNotOffered(t *testing.T) {
 
 func TestEveryDeviceRingsAndHearsWhereItWasAnswered(t *testing.T) {
 	srv := newTestApp(t)
-	_, call := do(t, srv, "alice", "POST", "/call", `{"to":"bob","device":"alice-mac","name":"Mac"}`)
-	id := call["meetingId"].(string)
+	_, vcall := do(t, srv, "alice", "POST", "/call", `{"to":"bob","device":"alice-mac","name":"Mac"}`)
+	id := vcall["meetingId"].(string)
 
 	// Both of bob's devices ring, each once.
 	for _, device := range []string{"bob-phone", "bob-mac"} {
@@ -348,17 +348,17 @@ func TestEveryDeviceRingsAndHearsWhereItWasAnswered(t *testing.T) {
 	}
 }
 
-func TestCallYourself(t *testing.T) {
+func TestVcallYourself(t *testing.T) {
 	srv := newTestApp(t)
 	// Not without saying which device: that's how the sides are told apart.
 	if status, _ := do(t, srv, "alice", "POST", "/call", `{"to":"alice"}`); status != 400 {
 		t.Fatalf("self call without a device: %d", status)
 	}
-	status, call := do(t, srv, "alice", "POST", "/call", `{"to":"alice","device":"alice-mac","name":"Mac"}`)
+	status, vcall := do(t, srv, "alice", "POST", "/call", `{"to":"alice","device":"alice-mac","name":"Mac"}`)
 	if status != 200 {
-		t.Fatalf("self call: %d %v", status, call)
+		t.Fatalf("self call: %d %v", status, vcall)
 	}
-	id := call["meetingId"].(string)
+	id := vcall["meetingId"].(string)
 	path := "/calls/" + id
 	mac := `{"device":"alice-mac","name":"Mac","joined":true}`
 	phone := `{"device":"alice-phone","name":"iPhone","joined":true}`
@@ -402,8 +402,8 @@ func TestCallYourself(t *testing.T) {
 
 func TestHangUpTellsThePeer(t *testing.T) {
 	srv := newTestApp(t)
-	_, call := do(t, srv, "alice", "POST", "/call", `{"to":"bob"}`)
-	id := call["meetingId"].(string)
+	_, vcall := do(t, srv, "alice", "POST", "/call", `{"to":"bob"}`)
+	id := vcall["meetingId"].(string)
 	do(t, srv, "bob", "POST", "/calls/"+id+"/hangup", "")
 	if _, st := do(t, srv, "alice", "GET", "/calls/"+id, ""); st["peerEnded"] != true || st["endedBy"] != "bob" {
 		t.Fatalf("caller after bob declined: %v", st)
@@ -413,7 +413,7 @@ func TestHangUpTellsThePeer(t *testing.T) {
 	}
 }
 
-func TestCrossedCallsShareOneRoom(t *testing.T) {
+func TestCrossedVcallsShareOneRoom(t *testing.T) {
 	srv := newTestApp(t)
 	_, first := do(t, srv, "alice", "POST", "/call", `{"to":"bob","jitsiUrl":"https://jitsi.example.org","device":"alice-mac","name":"Mac"}`)
 	id := first["meetingId"].(string)
@@ -445,7 +445,7 @@ func TestCrossedCallsShareOneRoom(t *testing.T) {
 	}
 }
 
-func TestCallingBackAfterAHangUpRings(t *testing.T) {
+func TestVcallingBackAfterAHangUpRings(t *testing.T) {
 	srv := newTestApp(t)
 	_, first := do(t, srv, "alice", "POST", "/call", `{"to":"bob","device":"alice-mac","name":"Mac"}`)
 	id := first["meetingId"].(string)
