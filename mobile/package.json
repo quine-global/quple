@@ -36,7 +36,7 @@
     "react-native-safe-area-context": "5.9.1",
     "react-native-screens": "4.23.0",
     "react-native-sound": "https://github.com/jitsi/react-native-sound.git#bc92152667a628120374c1324fc9e44f697c3192",
-    "react-native-splash-view": "0.0.18",
+    "react-native-splash-view": "0.0.22",
     "react-native-svg": "15.15.5",
     "react-native-video": "6.19.1",
     "react-native-webrtc": "155.0.0",
