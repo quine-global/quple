@@ -26,7 +26,7 @@ tokio = { version = "1", features = ["net", "time", "io-util", "sync", "macros",
 [target.'cfg(target_os = "macos")'.dependencies]
 # The menu bar item (src/tray.rs), with its PNG icon.
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
-tauri-plugin-sparkle-updater = "0.3"
+tauri-plugin-sparkle-updater = "0.4"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", features = ["NSAlert", "NSApplication", "NSButton", "NSControl", "NSResponder", "NSSound", "NSView", "NSWindow"] }
 objc2-foundation = { version = "0.3", features = ["NSBundle", "NSData", "NSError", "NSString"] }
