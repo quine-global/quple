@@ -18,7 +18,7 @@
     "@react-native-community/netinfo": "11.5.2",
     "@react-native-community/slider": "5.1.2",
     "@react-native-google-signin/google-signin": "10.1.0",
-    "@sayem314/react-native-keep-awake": "1.4.0",
+    "@sayem314/react-native-keep-awake": "2.0.0",
     "react": "19.2.3",
     "react-native": "0.85.3",
     "react-native-app-auth": "8.5.1",
