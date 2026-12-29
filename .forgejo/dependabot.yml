@@ -12,8 +12,36 @@ updates:
   - package-ecosystem: npm
     directory: /mobile
     ignore:
-      # @jitsi/react-native-sdk pins it exactly (4.23.0 in 13.3.0-13.4.1):
-      # it moves when the SDK does.
+      # @jitsi/react-native-sdk pins these (its peerDependencies), and npm ci
+      # fails on any other version: they move when the SDK does.
+      - dependency-name: "@amplitude/analytics-react-native"
+      - dependency-name: "@giphy/react-native-sdk"
+      - dependency-name: "@react-native-async-storage/async-storage"
+      - dependency-name: "@react-native-clipboard/clipboard"
+      - dependency-name: "@react-native-community/netinfo"
+      - dependency-name: "@react-native-community/slider"
+      - dependency-name: "@react-native-google-signin/google-signin"
+      - dependency-name: "@sayem314/react-native-keep-awake"
+      - dependency-name: react
+      - dependency-name: react-native
+      - dependency-name: react-native-background-timer
+      - dependency-name: react-native-calendar-events
+      - dependency-name: react-native-default-preference
+      - dependency-name: react-native-device-info
+      - dependency-name: react-native-gesture-handler
+      - dependency-name: react-native-get-random-values
+      - dependency-name: react-native-orientation-locker
+      - dependency-name: react-native-pager-view
+      - dependency-name: react-native-performance
+      - dependency-name: react-native-safe-area-context
       - dependency-name: react-native-screens
+      - dependency-name: react-native-sound
+      - dependency-name: react-native-splash-view
+      - dependency-name: react-native-svg
+      - dependency-name: react-native-video
+      - dependency-name: react-native-webrtc
+      - dependency-name: react-native-webview
+      - dependency-name: react-native-worklets-core
+      - dependency-name: reselect
   - package-ecosystem: bundler
     directory: /mobile
