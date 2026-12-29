@@ -1545,7 +1545,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - react-native-safe-area-context (5.9.1):
+  - react-native-safe-area-context (5.11.1):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -1557,8 +1557,8 @@ PODS:
     - React-graphics
     - React-ImageManager
     - React-jsi
-    - react-native-safe-area-context/common (= 5.9.1)
-    - react-native-safe-area-context/fabric (= 5.9.1)
+    - react-native-safe-area-context/common (= 5.11.1)
+    - react-native-safe-area-context/fabric (= 5.11.1)
     - React-NativeModulesApple
     - React-RCTFabric
     - React-renderercss
@@ -1569,7 +1569,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - react-native-safe-area-context/common (5.9.1):
+  - react-native-safe-area-context/common (5.11.1):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -1591,7 +1591,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - react-native-safe-area-context/fabric (5.9.1):
+  - react-native-safe-area-context/fabric (5.11.1):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -1614,7 +1614,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - react-native-slider (5.1.2):
+  - react-native-slider (5.2.3):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -1626,7 +1626,7 @@ PODS:
     - React-graphics
     - React-ImageManager
     - React-jsi
-    - react-native-slider/common (= 5.1.2)
+    - react-native-slider/common (= 5.2.3)
     - React-NativeModulesApple
     - React-RCTFabric
     - React-renderercss
@@ -1637,7 +1637,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - react-native-slider/common (5.1.2):
+  - react-native-slider/common (5.2.3):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2185,7 +2185,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - RNCClipboard (1.16.3):
+  - RNCClipboard (1.17.2):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2211,7 +2211,7 @@ PODS:
     - React-Core
   - RNDeviceInfo (14.1.1):
     - React-Core
-  - RNGestureHandler (3.2.1):
+  - RNGestureHandler (3.5.2):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2392,7 +2392,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - SplashView (0.0.18):
+  - SplashView (0.0.22):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2808,8 +2808,8 @@ SPEC CHECKSUMS:
   react-native-orientation-locker: cc6f357b289a2e0dd2210fea0c52cb8e0727fdaa
   react-native-pager-view: e91b5624568fda9e4c0fb0c44ed9669c2335e212
   react-native-performance: 3290079971f56838ae50f7f1d65d6e075d88b932
-  react-native-safe-area-context: 8368d1052ccc8fe8725adfb6a83498c8bdb48250
-  react-native-slider: f9910f69950b9953c46e091377c1265b71eb01f0
+  react-native-safe-area-context: 7cfe4bdd6a0101a06ac86e539ebd8aab45b6e113
+  react-native-slider: 835099620024e3100ca9baaabbcebad57d848f21
   react-native-video: 82fc4acb1b62f7fd8b3c0e6b88b691510bd92ab3
   react-native-webrtc: 3912e88199616bec96834d870ec611dfe6570f51
   react-native-webview: 96c45c7e019eeaae562589b78b67924d5816d2c1
@@ -2851,16 +2851,16 @@ SPEC CHECKSUMS:
   RNCalendarEvents: 62e1ac89d3afbfa77cf2dafa8727af93fa70825f
   RNCallKeep: 4c59e58733e431d430782b258db426074501cd62
   RNCAsyncStorage: d0aafe51ea74a65afce26acb739a4ea975a7a884
-  RNCClipboard: 715fa7c6c8366f17d00f05a439ee7488f390fa5f
+  RNCClipboard: b1541be42d86958ab0f38857dd641a26b524b344
   RNDefaultPreference: ee13d69e6693d193cd223d10e15e5b3c012d31ba
   RNDeviceInfo: bcce8752b5043a623fe3c26789679b473f705d3c
-  RNGestureHandler: c398c4c9db7c7209bc876fc2c0563f56ff299772
+  RNGestureHandler: 1db2093903440933f8cf004347d7009174422e0c
   RNGoogleSignin: ee1c7aa0e325d536b7d1a60b3db0aec1e3415697
   RNKeychain: 364e757285abd683db60346493403b557301f886
   RNScreens: 9569f60a48170e4e3e797eb887af1609a7583442
   RNSound: 44d60adbf0a0212f043aecdc852ecc3e8229b8be
   RNSVG: 0e52210d4d43165e7e2cf9c890a9848b27e513ac
-  SplashView: d128e35e07ee3545f9ae3a5d3c6989bc3c0f7016
+  SplashView: 66e45a39b0d9f282fb49674fc9d5c989de001c32
   SwiftUIIntrospect: fee9aa07293ee280373a591e1824e8ddc869ba5d
   Yoga: 77dfa8673de2874e1855002ae59c68b8be9b007b
 
