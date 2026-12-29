@@ -1,5 +1,5 @@
 PODS:
-  - amplitude-react-native (1.5.16):
+  - amplitude-react-native (1.15.7):
     - React-Core
   - AppAuth (1.7.6):
     - AppAuth/Core (= 1.7.6)
@@ -8,10 +8,10 @@ PODS:
   - AppAuth/ExternalUserAgent (1.7.6):
     - AppAuth/Core
   - FBLazyVector (0.85.3)
-  - Giphy (2.2.16):
+  - Giphy (2.4.0):
     - libwebp
-  - giphy-react-native-sdk (5.0.1):
-    - Giphy (= 2.2.16)
+  - giphy-react-native-sdk (7.0.1):
+    - Giphy (= 2.4.0)
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -85,7 +85,6 @@ PODS:
     - React-RCTText (= 0.85.3)
     - React-RCTVibration (= 0.85.3)
   - React-callinvoker (0.85.3)
-  - React-Codegen (0.1.0)
   - React-Core (0.85.3):
     - hermes-engine
     - RCTDeprecation
@@ -1467,16 +1466,51 @@ PODS:
     - React-Core
   - react-native-background-timer (2.4.1):
     - React-Core
-  - react-native-get-random-values (1.11.0):
-    - React-Core
-  - react-native-keep-awake (1.4.0):
+  - react-native-get-random-values (2.1.0):
+    - hermes-engine
     - RCTRequired
     - RCTTypeSafety
-    - React-Codegen
     - React-Core
+    - React-Core-prebuilt
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
     - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/bridging
     - ReactCommon/turbomodule/core
-  - react-native-netinfo (11.5.2):
+    - ReactNativeDependencies
+    - Yoga
+  - react-native-keep-awake (2.0.0):
+    - hermes-engine
+    - RCTRequired
+    - RCTTypeSafety
+    - React-Core
+    - React-Core-prebuilt
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/bridging
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - Yoga
+  - react-native-netinfo (12.1.5):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -1500,7 +1534,7 @@ PODS:
     - Yoga
   - react-native-orientation-locker (1.7.0):
     - React-Core
-  - react-native-pager-view (9.0.4):
+  - react-native-pager-view (10.0.4):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -1523,7 +1557,7 @@ PODS:
     - ReactNativeDependencies
     - SwiftUIIntrospect (~> 1.0)
     - Yoga
-  - react-native-performance (6.0.0):
+  - react-native-performance (7.0.0):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2209,7 +2243,7 @@ PODS:
     - Yoga
   - RNDefaultPreference (1.4.4):
     - React-Core
-  - RNDeviceInfo (14.1.1):
+  - RNDeviceInfo (15.0.2):
     - React-Core
   - RNGestureHandler (3.5.2):
     - hermes-engine
@@ -2278,7 +2312,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - RNScreens (4.23.0):
+  - RNScreens (4.31.0):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2300,9 +2334,9 @@ PODS:
     - ReactCommon/turbomodule/bridging
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
-    - RNScreens/common (= 4.23.0)
+    - RNScreens/common (= 4.31.0)
     - Yoga
-  - RNScreens/common (4.23.0):
+  - RNScreens/common (4.31.0):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2534,7 +2568,6 @@ SPEC REPOS:
     - JitsiWebRTC
     - libwebp
     - ObjectiveDropboxOfficial
-    - React-Codegen
     - SwiftUIIntrospect
 
 EXTERNAL SOURCES:
@@ -2749,11 +2782,11 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native/ReactCommon/yoga"
 
 SPEC CHECKSUMS:
-  amplitude-react-native: 27dc9831ff5edebfeb159efcf39b01d5db7451a0
+  amplitude-react-native: 402cc85353c50f02a71fe7fa0dff2dd357423116
   AppAuth: 58e37c546bb9bf2073c1392ccba8cef35ff283cb
   FBLazyVector: 24e62c765683b8d89006a88a2c8f5cf019f0074d
-  Giphy: 55914215541027873875757f350530e6d8986fba
-  giphy-react-native-sdk: c1d9c8b79cd1f4539c86c9e3d706480216913d9f
+  Giphy: ec42c11f88c8b5425d07ad80676bbcff21d214af
+  giphy-react-native-sdk: a413b03db25f5225faf541d269f58ac3de27812f
   GoogleSignIn: 4ac041cf807e78942e3c0863775a98ee8c8e0f7c
   GTMAppAuth: 4a3fbbb34098b327feaa51cfbf98b0b12f6892e7
   GTMSessionFetcher: 5aea5ba6bd522a239e236100971f10cb71b96ab6
@@ -2769,7 +2802,6 @@ SPEC CHECKSUMS:
   RCTTypeSafety: 2a6403ba3492c04510e7c15bd635461646c43bb2
   React: e2dc35338068bbd299c66f043ae0d7f25de8499e
   React-callinvoker: 28b25d21b124c26cebaea713ba7d801b9351dc48
-  React-Codegen: 4b8b4817cea7a54b83851d4c1f91f79aa73de30a
   React-Core: 02ed7d2ffb70437bdf2aba074a13078a7b0b9ff0
   React-Core-prebuilt: b2e290b1eeb032de8244ffc93d716d259b567755
   React-CoreModules: b3a5a42dadcde3b5d47b325bd912eb2ced89e146
@@ -2802,12 +2834,12 @@ SPEC CHECKSUMS:
   React-mutationobservernativemodule: a42d1626651ccd7d0dc02a56e69d4ec77c248893
   react-native-app-auth: 8f009660eb91284ffe5f8dcfc16d87cc5cb2e8b0
   react-native-background-timer: 4638ae3bee00320753647900b21260b10587b6f7
-  react-native-get-random-values: d16467cf726c618e9c7a8c3c39c31faa2244bbba
-  react-native-keep-awake: 129cb4bd75d0f304a479b4c4527d2994fe18e43c
-  react-native-netinfo: 4319d381f35bc11b53dafebd5cd99c04c66a9fb4
+  react-native-get-random-values: 8bd9c387b548e728dbc106ad70192b8fdc2d0fc0
+  react-native-keep-awake: 25c48beec12766d4b0111309c2cffdee1c4a2b24
+  react-native-netinfo: 20bf6dc139898d25ad240aa165a56c25dbd364da
   react-native-orientation-locker: cc6f357b289a2e0dd2210fea0c52cb8e0727fdaa
-  react-native-pager-view: e91b5624568fda9e4c0fb0c44ed9669c2335e212
-  react-native-performance: 3290079971f56838ae50f7f1d65d6e075d88b932
+  react-native-pager-view: fa40098ccb0a728aa85395b5f215fff308d4abbe
+  react-native-performance: f8f30bb41e51051aec55e0a180693857af846634
   react-native-safe-area-context: 7cfe4bdd6a0101a06ac86e539ebd8aab45b6e113
   react-native-slider: 835099620024e3100ca9baaabbcebad57d848f21
   react-native-video: 82fc4acb1b62f7fd8b3c0e6b88b691510bd92ab3
@@ -2853,11 +2885,11 @@ SPEC CHECKSUMS:
   RNCAsyncStorage: d0aafe51ea74a65afce26acb739a4ea975a7a884
   RNCClipboard: b1541be42d86958ab0f38857dd641a26b524b344
   RNDefaultPreference: ee13d69e6693d193cd223d10e15e5b3c012d31ba
-  RNDeviceInfo: bcce8752b5043a623fe3c26789679b473f705d3c
+  RNDeviceInfo: d79872e11c8e9c4de0d65b0ee6e0cee719f37fea
   RNGestureHandler: 1db2093903440933f8cf004347d7009174422e0c
   RNGoogleSignin: ee1c7aa0e325d536b7d1a60b3db0aec1e3415697
   RNKeychain: 364e757285abd683db60346493403b557301f886
-  RNScreens: 9569f60a48170e4e3e797eb887af1609a7583442
+  RNScreens: df26d2e1ef5e21ef9f02fb165d4707646882c002
   RNSound: 44d60adbf0a0212f043aecdc852ecc3e8229b8be
   RNSVG: 0e52210d4d43165e7e2cf9c890a9848b27e513ac
   SplashView: 66e45a39b0d9f282fb49674fc9d5c989de001c32
