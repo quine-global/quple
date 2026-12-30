@@ -6,7 +6,6 @@ import { DEVICE_NAME, deviceId } from './device';
 
 export type Me = {
   username: string;
-  defaultJitsiUrl: string;
   /** Where to subscribe (the ntfy app) for calls while Quple is closed; absent if the server has none. */
   ntfyServer?: string;
   ntfyTopic?: string;
@@ -72,8 +71,8 @@ export class Api {
     return { invites: r.invites ?? [], calls: r.calls ?? [] };
   }
   /** Calls `to` (all their devices ring), or yourself (your other devices ring). */
-  async call(to: string, jitsiUrl?: string) {
-    const body = JSON.stringify({ to, jitsiUrl, device: await deviceId(), name: DEVICE_NAME });
+  async call(to: string) {
+    const body = JSON.stringify({ to, device: await deviceId(), name: DEVICE_NAME });
     return this.request<Call>('/call', { method: 'POST', body });
   }
   /** The call, without counting as a heartbeat (answering): for a phone that's ringing. */

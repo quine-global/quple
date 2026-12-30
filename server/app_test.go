@@ -29,10 +29,10 @@ func newTestApp(t *testing.T) *httptest.Server {
 		t.Fatal(err)
 	}
 	app := &App{
-		verifier:        fakeVerifier{},
-		store:           NewStore(),
-		contacts:        contacts,
-		defaultJitsiURL: "https://meet.jit.si",
+		verifier: fakeVerifier{},
+		store:    NewStore(),
+		contacts: contacts,
+		issuer:   "https://id.example/realms/x", jitsiURL: "https://jitsi.quple.example",
 	}
 	mux := http.NewServeMux()
 	app.Routes(mux)
@@ -71,35 +71,58 @@ func TestAuth(t *testing.T) {
 		t.Errorf("bad token: %d", status)
 	}
 	status, me := do(t, srv, "alice", "GET", "/me", "")
-	if status != 200 || me["username"] != "alice" || me["defaultJitsiUrl"] != "https://meet.jit.si" {
+	if status != 200 || me["username"] != "alice" || me["defaultJitsiUrl"] != "https://jitsi.quple.example" {
 		t.Errorf("/me: %d %v", status, me)
 	}
 }
 
-func TestVcallOnDefaultServer(t *testing.T) {
+func TestVcall(t *testing.T) {
 	srv := newTestApp(t)
 	status, vcall := do(t, srv, "alice", "POST", "/call", `{"to":"Bob"}`)
-	if status != 200 || vcall["jitsiUrl"] != "https://meet.jit.si" || vcall["meetingId"] == "" {
+	if status != 200 || vcall["jitsiUrl"] != "https://jitsi.quple.example" || vcall["meetingId"] == "" {
 		t.Fatalf("call: %d %v", status, vcall)
 	}
 	_, poll := do(t, srv, "bob", "GET", "/poll", "")
 	inv := poll["invites"].([]any)[0].(map[string]any)
-	if inv["from"] != "alice" || inv["jitsiUrl"] != "https://meet.jit.si" || inv["meetingId"] != vcall["meetingId"] {
+	if inv["from"] != "alice" || inv["jitsiUrl"] != "https://jitsi.quple.example" || inv["meetingId"] != vcall["meetingId"] {
 		t.Fatalf("invite: %v", inv)
 	}
 }
 
-func TestVcallOnAnotherServer(t *testing.T) {
+func TestDiscoveryNeedsNoToken(t *testing.T) {
 	srv := newTestApp(t)
-	// The caller picks any Jitsi; the callee is sent to the same one.
-	status, vcall := do(t, srv, "alice", "POST", "/call", `{"to":"bob","jitsiUrl":"Jitsi.Example.org/"}`)
-	if status != 200 || vcall["jitsiUrl"] != "https://jitsi.example.org" {
-		t.Fatalf("call: %d %v", status, vcall)
+	if status, body := do(t, srv, "", "GET", "/.well-known/quple", ""); status != 200 || body["issuer"] != "https://id.example/realms/x" {
+		t.Fatalf("discovery: %d %v", status, body)
 	}
-	_, poll := do(t, srv, "bob", "GET", "/poll", "")
-	inv := poll["invites"].([]any)[0].(map[string]any)
-	if inv["jitsiUrl"] != "https://jitsi.example.org" || inv["meetingId"] != vcall["meetingId"] {
-		t.Fatalf("invite: %v", inv)
+}
+
+func TestCallersJitsiIsIgnored(t *testing.T) {
+	srv := newTestApp(t)
+	// Older apps may still have another server saved, even the public one.
+	for _, url := range []string{"https://meet.jit.si", "https://jitsi.example.org", "javascript:alert(1)"} {
+		status, vcall := do(t, srv, "alice", "POST", "/call", `{"to":"bob","jitsiUrl":"`+url+`"}`)
+		if status != 200 || vcall["jitsiUrl"] != "https://jitsi.quple.example" {
+			t.Fatalf("call naming %s: %d %v", url, status, vcall)
+		}
+		_, poll := do(t, srv, "bob", "GET", "/poll", "")
+		inv := poll["invites"].([]any)[0].(map[string]any)
+		if inv["jitsiUrl"] != "https://jitsi.quple.example" || inv["meetingId"] != vcall["meetingId"] {
+			t.Fatalf("invite: %v", inv)
+		}
+	}
+}
+
+func TestNormalizeJitsiURL(t *testing.T) {
+	if got, err := normalizeJitsiURL("Jitsi.Example.org/"); err != nil || got != "https://jitsi.example.org" {
+		t.Errorf("got %q, %v", got, err)
+	}
+	for _, bad := range []string{
+		"", "javascript:alert(1)", "file:///etc/passwd", "https://x.example/?a=b", "https://user@x.example",
+		"https://meet.jit.si", "MEET.jit.si.", "https://meet.jit.si:443/x",
+	} {
+		if got, err := normalizeJitsiURL(bad); err == nil {
+			t.Errorf("%q accepted as %q", bad, got)
+		}
 	}
 }
 
@@ -109,10 +132,6 @@ func TestVcallValidation(t *testing.T) {
 		{`{"to":"alice"}`, "self"},
 		{`{"to":"not a name"}`, "malformed name"},
 		{`{"to":"bob@example.com"}`, "not a username"},
-		{`{"to":"bob","jitsiUrl":"javascript:alert(1)"}`, "non-http server"},
-		{`{"to":"bob","jitsiUrl":"file:///etc/passwd"}`, "file server"},
-		{`{"to":"bob","jitsiUrl":"https://x.example/?a=b"}`, "query in server"},
-		{`{"to":"bob","jitsiUrl":"https://user@x.example"}`, "credentials in server"},
 	} {
 		if status, _ := do(t, srv, "alice", "POST", "/call", tc.body); status != 400 {
 			t.Errorf("%s: status %d", tc.why, status)
@@ -255,7 +274,7 @@ func TestMoveVcallBetweenDevices(t *testing.T) {
 	if len(vcalls) != 1 {
 		t.Fatalf("mac sees %v", poll)
 	}
-	if c := vcalls[0].(map[string]any); c["meetingId"] != id || c["peer"] != "bob" || c["device"] != "iPhone" || c["jitsiUrl"] != "https://meet.jit.si" {
+	if c := vcalls[0].(map[string]any); c["meetingId"] != id || c["peer"] != "bob" || c["device"] != "iPhone" || c["jitsiUrl"] != "https://jitsi.quple.example" {
 		t.Fatalf("active call: %v", c)
 	}
 	if _, poll = do(t, srv, "alice", "GET", "/poll?device=alice-phone", ""); len(poll["calls"].([]any)) != 0 {
@@ -267,7 +286,7 @@ func TestMoveVcallBetweenDevices(t *testing.T) {
 	}
 
 	// The Mac takes it. Until it's joined, the iPhone is told to mute only.
-	if status, moved := do(t, srv, "alice", "POST", path+"/move", `{"device":"alice-mac","name":"Mac"}`); status != 200 || moved["jitsiUrl"] != "https://meet.jit.si" || moved["peer"] != "bob" {
+	if status, moved := do(t, srv, "alice", "POST", path+"/move", `{"device":"alice-mac","name":"Mac"}`); status != 200 || moved["jitsiUrl"] != "https://jitsi.quple.example" || moved["peer"] != "bob" {
 		t.Fatalf("move: %d %v", status, moved)
 	}
 	if _, st := do(t, srv, "alice", "POST", path+"/heartbeat", phone); st["movedTo"] != "Mac" || st["movedJoined"] == true {
@@ -415,14 +434,14 @@ func TestHangUpTellsThePeer(t *testing.T) {
 
 func TestCrossedVcallsShareOneRoom(t *testing.T) {
 	srv := newTestApp(t)
-	_, first := do(t, srv, "alice", "POST", "/call", `{"to":"bob","jitsiUrl":"https://jitsi.example.org","device":"alice-mac","name":"Mac"}`)
+	_, first := do(t, srv, "alice", "POST", "/call", `{"to":"bob","device":"alice-mac","name":"Mac"}`)
 	id := first["meetingId"].(string)
 	// Bob's Mac has started ringing; his iPhone hasn't polled yet.
 	do(t, srv, "bob", "GET", "/poll?device=bob-mac", "")
 
 	// Bob calls Alice before answering: he's in her call, not a new one.
 	_, second := do(t, srv, "bob", "POST", "/call", `{"to":"alice","device":"bob-mac","name":"Mac"}`)
-	if second["joined"] != true || second["meetingId"] != id || second["jitsiUrl"] != "https://jitsi.example.org" {
+	if second["joined"] != true || second["meetingId"] != id || second["jitsiUrl"] != "https://jitsi.quple.example" {
 		t.Fatalf("crossed call: %v", second)
 	}
 	// Nobody rings for it: not Alice, nor Bob's iPhone.

@@ -1,10 +1,12 @@
 // The incoming-call panel (incoming.html). ring.rs sets window.QUPLE_CALL
 // before this runs.
 (function () {
-  const call = window.QUPLE_CALL || { meetingId: "", from: "" };
+  const call = window.QUPLE_CALL || { meetingId: "", from: "", server: "" };
   const { emitTo } = window.__TAURI__.event;
 
   document.getElementById("name").textContent = call.from;
+  // Which Quple server they're on: a username is only unique there.
+  document.getElementById("server").textContent = `on ${call.server}`;
   const avatar = document.getElementById("avatar");
   avatar.textContent = (call.from.trim()[0] || "?").toUpperCase();
   // A steady colour per caller.

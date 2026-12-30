@@ -2,18 +2,11 @@ import { h, render } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import htm from "htm";
 import { decide, peerEnded, NO_ANSWER_MS, NOTIFIED_NO_ANSWER_MS } from "./watchdog.js";
+import { cleanServer, findIssuer, savedIssuer, serverName, OFFICIAL_SERVER } from "./servers.js";
 
 const html = htm.bind(h);
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
-
-const DEFAULTS = {
-  serverUrl: "https://meet.quineglobal.com",
-  identityUrl: "https://login.quineglobal.com/realms/public",
-  // Blank: the signaling server's default Jitsi (/me's defaultJitsiUrl).
-  jitsiBase: "",
-};
-const PUBLIC_JITSI = "https://meet.jit.si";
 
 const POLL_INTERVAL_MS = 3000;
 const CONTACTS_REFRESH_MS = 4000;
@@ -24,10 +17,11 @@ const INCOMING_RING_MS = 45_000;
 
 async function loadConfig() {
   const saved = await invoke("load_config");
+  const serverUrl = (saved.server_url || OFFICIAL_SERVER).replace(/\/+$/, "");
   return {
-    serverUrl: saved.server_url || DEFAULTS.serverUrl,
-    identityUrl: saved.identity_url || DEFAULTS.identityUrl,
-    jitsiBase: (saved.jitsi_base || DEFAULTS.jitsiBase).trim(),
+    serverUrl,
+    // Where that server says to sign in, as of when it was chosen.
+    identityUrl: savedIssuer(serverUrl, saved.identity_url),
     callsInBrowser: !!saved.calls_in_browser,
   };
 }
@@ -37,7 +31,6 @@ async function saveConfig(config) {
     config: {
       server_url: config.serverUrl,
       identity_url: config.identityUrl,
-      jitsi_base: config.jitsiBase,
       calls_in_browser: config.callsInBrowser,
     },
   });
@@ -70,21 +63,6 @@ function makeApi(serverUrl, accessToken) {
     return body;
   };
 }
-
-/** The host of a Jitsi server URL, for display; "" if it isn't one. */
-function jitsiHost(url) {
-  try {
-    return new URL(url.includes("://") ? url : `https://${url}`).host;
-  } catch (_) {
-    return "";
-  }
-}
-
-/**
- * Meetings on the public meet.jit.si only start once a signed-in user joins,
- * so it's worth signing in to it once before calling there.
- */
-const isPublicJitsi = (url) => jitsiHost(url) === "meet.jit.si";
 
 /**
  * Whether the mic and camera were off at the end of the last call: the next
@@ -170,10 +148,9 @@ function App() {
   const [config, setConfig] = useState(null);
   /** @type {[{username: string, accessToken: string, expiresAt: number} | null, Function]} */
   const [session, setSession] = useState(null);
-  /** Who the signaling server says we are: {username, defaultJitsiUrl}. */
+  /** Who the signaling server says we are: {username}. */
   const [me, setMe] = useState(null);
   const [meError, setMeError] = useState("");
-  const [jitsiSignedIn, setJitsiSignedIn] = useState(false);
   const [booting, setBooting] = useState(true);
   const [bootError, setBootError] = useState("");
   const [showSettings, setShowSettings] = useState(false);
@@ -182,7 +159,6 @@ function App() {
     (async () => {
       const cfg = await loadConfig();
       setConfig(cfg);
-      setJitsiSignedIn(await invoke("jitsi_signed_in"));
       try {
         setSession(await invoke("quine_restore", { issuer: cfg.identityUrl }));
       } catch (err) {
@@ -190,8 +166,6 @@ function App() {
       }
       setBooting(false);
     })();
-    const unlisten = listen("jitsi-auth-changed", (e) => setJitsiSignedIn(e.payload === true));
-    return () => unlisten.then((f) => f());
   }, []);
 
   /**
@@ -227,22 +201,22 @@ function App() {
     if (signedIn && config) loadMe();
   }, [signedIn, config && config.serverUrl]);
 
-  /** Signs out of everything: Quine, and meet.jit.si with it. */
+  /** Signs out. */
   const signOut = useCallback(async () => {
     setSession(null);
     setMe(null);
     setShowSettings(false);
-    await invoke("jitsi_sign_out").catch(() => {});
     await invoke("quine_sign_out");
   }, []);
 
   const updateConfig = useCallback(
     async (next) => {
-      const identityChanged = !sameUrl(next.identityUrl, config.identityUrl);
+      // A different server is a different account. Sign out first: the new
+      // server must never be sent the old one's token.
+      const moved = !sameUrl(next.serverUrl, config.serverUrl) || !sameUrl(next.identityUrl, config.identityUrl);
+      if (moved && session) await signOut();
       await saveConfig(next);
       setConfig(next);
-      // A different identity server means a different account.
-      if (identityChanged && session) await signOut();
     },
     [config, session, signOut],
   );
@@ -266,7 +240,6 @@ function App() {
     return html`<${Settings}
       config=${config}
       me=${me}
-      canSignOutOfJitsi=${jitsiSignedIn}
       onSave=${async (next) => {
         await updateConfig(next);
         setShowSettings(false);
@@ -278,10 +251,8 @@ function App() {
   return html`<${Dashboard}
     me=${me}
     api=${api}
-    jitsiBase=${config.jitsiBase}
-    jitsiSignedIn=${jitsiSignedIn}
+    server=${serverName(config.serverUrl)}
     inBrowser=${callsInBrowser(config)}
-    onJitsiBase=${(jitsiBase) => updateConfig({ ...config, jitsiBase })}
     onSettings=${() => setShowSettings(true)}
   />`;
 }
@@ -302,6 +273,7 @@ function SignIn({ config, initialError, onConfig, onSignedIn }) {
   const [error, setError] = useState(initialError);
   // The sign-in page's URL, and whether a browser opened it (quine.rs).
   const [link, setLink] = useState(null);
+  const official = config.serverUrl === OFFICIAL_SERVER;
 
   useEffect(() => {
     const un = listen("quine-sign-in-link", (e) => setLink(e.payload));
@@ -325,7 +297,9 @@ function SignIn({ config, initialError, onConfig, onSignedIn }) {
       <div class="card">
         <h1>Welcome to Quple</h1>
         <p class="muted">
-          Sign in with your Quine account. Your Quine username is what people call you by.
+          ${official
+            ? "Sign in with your Quine account. Your Quine username is what people call you by."
+            : `Sign in to ${serverName(config.serverUrl)}. Your username there is what people call you by.`}
         </p>
         ${error && html`<p class="error">${error}</p>`}
         ${waiting
@@ -345,10 +319,10 @@ function SignIn({ config, initialError, onConfig, onSignedIn }) {
                   `}
               <button type="button" class="secondary" onClick=${() => invoke("quine_cancel_sign_in")}>Cancel</button>
             `
-          : html`<button type="button" onClick=${signIn}>Sign in with Quine</button>`}
+          : html`<button type="button" onClick=${signIn}>${official ? "Sign in with Quine" : "Sign in"}</button>`}
         <details>
-          <summary>Advanced settings</summary>
-          <${ServerFields} config=${config} submitLabel="Save" onSubmit=${onConfig} />
+          <summary>Use a different server</summary>
+          <${ServerFields} config=${config} submitLabel="Use this server" onSubmit=${onConfig} />
         </details>
       </div>
     </section>
@@ -374,9 +348,11 @@ function CopyLink({ url }) {
   `;
 }
 
-/** The identity and signaling server URLs, as a form. */
+/** The Quple server, as a form. It's asked where to sign in before it's saved. */
 function ServerFields({ config, submitLabel, onSubmit, onCancel, showCallPlace = false }) {
   const [fields, setFields] = useState(config);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   useEffect(() => setFields(config), [config]);
   const bind = (key) => ({
     value: fields[key],
@@ -385,23 +361,29 @@ function ServerFields({ config, submitLabel, onSubmit, onCancel, showCallPlace =
     spellcheck: false,
   });
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
-    const clean = (key) => fields[key].trim() || DEFAULTS[key];
-    onSubmit({
-      ...config,
-      identityUrl: clean("identityUrl"),
-      serverUrl: clean("serverUrl"),
-      callsInBrowser: fields.callsInBrowser,
-    });
+    setError("");
+    setBusy(true);
+    try {
+      const serverUrl = cleanServer(fields.serverUrl);
+      const identityUrl = await findIssuer(serverUrl).catch((err) => {
+        // The server we're already on, briefly down: keep what it said.
+        if (sameUrl(serverUrl, config.serverUrl)) return config.identityUrl;
+        throw err;
+      });
+      await onSubmit({ ...config, serverUrl, identityUrl, callsInBrowser: fields.callsInBrowser });
+    } catch (err) {
+      setError(err.message || String(err));
+    }
+    setBusy(false);
   };
 
   return html`
     <form onSubmit=${submit}>
-      <label for="identity-url">Quine sign-in server (OIDC issuer) URL</label>
-      <input id="identity-url" ...${bind("identityUrl")} />
-      <label for="server-url">Signaling server URL</label>
-      <input id="server-url" ...${bind("serverUrl")} />
+      <label for="server-url">Quple server</label>
+      <input id="server-url" placeholder=${OFFICIAL_SERVER} ...${bind("serverUrl")} />
+      ${error && html`<p class="error">${error}</p>`}
       ${showCallPlace &&
       html`<label class="check">
         <input
@@ -413,7 +395,7 @@ function ServerFields({ config, submitLabel, onSubmit, onCancel, showCallPlace =
       </label>`}
       <div class="button-row">
         ${onCancel && html`<button type="button" class="secondary" onClick=${onCancel}>Cancel</button>`}
-        <button type="submit" class=${onCancel ? "" : "secondary"}>${submitLabel}</button>
+        <button type="submit" disabled=${busy} class=${onCancel ? "" : "secondary"}>${submitLabel}</button>
       </div>
     </form>
   `;
@@ -432,7 +414,7 @@ function useInterval(fn, ms) {
   }, [ms]);
 }
 
-function Dashboard({ me, api, jitsiBase, jitsiSignedIn, inBrowser, onJitsiBase, onSettings }) {
+function Dashboard({ me, api, server, inBrowser, onSettings }) {
   const [contacts, setContacts] = useState(null);
   const [status, setStatus] = useState({ text: "", state: "" });
   const [invites, setInvites] = useState([]);
@@ -443,8 +425,6 @@ function Dashboard({ me, api, jitsiBase, jitsiSignedIn, inBrowser, onJitsiBase, 
   // Your calls on your other devices (the iPhone), to move here.
   const [elsewhere, setElsewhere] = useState([]);
   const [target, setTarget] = useState("");
-  // The Jitsi server the next call happens on; whoever answers joins it there.
-  const [server, setServer] = useState(jitsiBase);
 
   const refreshContacts = async () => {
     try {
@@ -688,7 +668,7 @@ function Dashboard({ me, api, jitsiBase, jitsiSignedIn, inBrowser, onJitsiBase, 
     try {
       const { meetingId, jitsiUrl, notified, joined } = await api("/call", {
         method: "POST",
-        body: JSON.stringify({ to: who, jitsiUrl: server.trim() || me.defaultJitsiUrl, device: DEVICE, name: DEVICE_NAME }),
+        body: JSON.stringify({ to: who, device: DEVICE, name: DEVICE_NAME }),
       });
       if (joined) {
         // They were calling us at the same time: the server answered their
@@ -699,10 +679,6 @@ function Dashboard({ me, api, jitsiBase, jitsiSignedIn, inBrowser, onJitsiBase, 
       } else {
         setCall({ meetingId, peer: who, jitsiUrl, outgoing: true, phase: "ringing", startedAt: Date.now(), notified: !!notified });
       }
-      // Remember the server as typed for next time; blank stays blank (the
-      // server's default), as on the iPhone.
-      const typed = server.trim();
-      if (typed !== jitsiBase) onJitsiBase(typed);
     } catch (err) {
       setStatus({ text: `Couldn't call ${who}: ${err.message}`, state: "offline" });
     }
@@ -745,7 +721,7 @@ function Dashboard({ me, api, jitsiBase, jitsiSignedIn, inBrowser, onJitsiBase, 
     const { meetingId, from } = incoming;
     let audio = null;
     let stopped = false;
-    invoke("start_ringing", { meetingId, from })
+    invoke("start_ringing", { meetingId, from, server })
       .then((native) => {
         if (native || stopped) return;
         audio = new Audio("ringtone.wav");
@@ -757,7 +733,7 @@ function Dashboard({ me, api, jitsiBase, jitsiSignedIn, inBrowser, onJitsiBase, 
       stopped = true;
       if (audio) audio.pause();
       const missed = missedRef.current.delete(meetingId);
-      invoke("stop_ringing", { meetingId, from, missed }).catch(() => {});
+      invoke("stop_ringing", { meetingId, from, server, missed }).catch(() => {});
     };
   }, [ringingId]);
   // The panel's buttons (macOS).
@@ -813,30 +789,6 @@ function Dashboard({ me, api, jitsiBase, jitsiSignedIn, inBrowser, onJitsiBase, 
         >
           Add to contacts
         </button>
-        <label for="call-server">On server</label>
-        <input
-          id="call-server"
-          list="known-servers"
-          autocomplete="off"
-          spellcheck=${false}
-          placeholder=${me.defaultJitsiUrl}
-          value=${server}
-          onInput=${(e) => setServer(e.currentTarget.value)}
-        />
-        <datalist id="known-servers">
-          ${[...new Set([me.defaultJitsiUrl, PUBLIC_JITSI, jitsiBase].filter(Boolean))].map((u) => html`<option value=${u} />`)}
-        </datalist>
-        ${isPublicJitsi(server || me.defaultJitsiUrl) &&
-        !jitsiSignedIn &&
-        !inBrowser &&
-        html`<p class="muted">
-          meet.jit.si only starts a meeting once someone signed in joins it.${" "}
-          <button type="button" class="link-btn" onClick=${() =>
-              invoke("jitsi_sign_in").catch((err) => setStatus({ text: String(err), state: "offline" }))}
-          >
-            Sign in to meet.jit.si
-          </button>
-        </p>`}
       </div>
 
       ${notice && html`<p class="notice">${notice}</p>`}
@@ -902,7 +854,7 @@ function Dashboard({ me, api, jitsiBase, jitsiSignedIn, inBrowser, onJitsiBase, 
       <div class="card call-card">
         <div class="ringing">Calling</div>
         <div class="incoming-from">${active.peer}</div>
-        <div class="muted">on ${jitsiHost(active.jitsiUrl)}</div>
+        <div class="muted">on ${server}</div>
         ${active.notified &&
         html`<p class="muted">Quple isn't open on their phone, so they got a notification. Waiting for them to open it…</p>`}
         <div class="button-row">
@@ -914,7 +866,7 @@ function Dashboard({ me, api, jitsiBase, jitsiSignedIn, inBrowser, onJitsiBase, 
     ${incoming &&
     html`<${IncomingCall}
       from=${incoming.from}
-      server=${jitsiHost(incoming.jitsiUrl)}
+      server=${server}
       canAdd=${!isContact(incoming.from)}
       onAdd=${() => addContact(incoming.from)}
       onAccept=${() => answer(incoming)}
@@ -942,7 +894,7 @@ function IncomingCall({ from, server, canAdd, onAdd, onAccept, onDecline }) {
 
 // ---- Settings ----------------------------------------------------------------
 
-function Settings({ config, me, canSignOutOfJitsi, onSave, onCancel, onSignOut }) {
+function Settings({ config, me, onSave, onCancel, onSignOut }) {
   return html`
     <section class="screen">
       <div class="card">
@@ -960,11 +912,6 @@ function Settings({ config, me, canSignOutOfJitsi, onSave, onCancel, onSignOut }
       </div>
       <div class="card">
         <div class="button-row">
-          ${canSignOutOfJitsi &&
-          !callsInBrowser(config) &&
-          html`<button type="button" class="secondary" onClick=${() => invoke("jitsi_sign_out")}>
-            Sign out of meet.jit.si
-          </button>`}
           <button type="button" class="secondary" onClick=${onSignOut}>Sign out</button>
         </div>
       </div>

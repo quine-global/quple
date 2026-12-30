@@ -46,8 +46,12 @@ type App struct {
 	verifier tokenVerifier
 	store    *Store
 	contacts *Contacts
-	// defaultJitsiURL hosts calls that don't name a server.
-	defaultJitsiURL string
+	// issuer is the identity server people sign in at, for the apps to find.
+	issuer string
+	// name is this server's, for notifications ("" leaves it out).
+	name string
+	// jitsiURL is the Jitsi Meet server every call happens on.
+	jitsiURL string
 	// Call notifications for people whose app is closed (ntfy); optional.
 	topics   *Topics
 	notifier *Notifier
@@ -58,6 +62,7 @@ type App struct {
 const appURL = "com.quineglobal.quple://call"
 
 func (a *App) Routes(mux *http.ServeMux) {
+	mux.HandleFunc("/.well-known/quple", withCORS(a.handleDiscovery))
 	mux.HandleFunc("/me", withCORS(a.requireAuth(a.handleMe)))
 	mux.HandleFunc("/register", withCORS(a.requireAuth(a.handleRegister)))
 	mux.HandleFunc("/poll", withCORS(a.requireAuth(a.handlePoll)))
@@ -98,14 +103,33 @@ func (a *App) requireAuth(h authedHandler) http.HandlerFunc {
 	}
 }
 
-// handleMe tells the app who it's signed in as, and which Jitsi calls use
-// unless the caller picks another. GET
+// caller names who's calling in a notification, with the server they're on: a
+// username is only unique there.
+func (a *App) caller(username string) string {
+	if a.name == "" {
+		return username
+	}
+	return username + " on " + a.name
+}
+
+// handleDiscovery tells an app that only knows this server's address where to
+// sign in. The one endpoint that needs no token. GET
+func (a *App) handleDiscovery(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "GET only")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"issuer": a.issuer})
+}
+
+// handleMe tells the app who it's signed in as. defaultJitsiUrl is for older
+// apps, which show it. GET
 func (a *App) handleMe(w http.ResponseWriter, r *http.Request, me string) {
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "GET only")
 		return
 	}
-	body := map[string]string{"username": me, "defaultJitsiUrl": a.defaultJitsiURL}
+	body := map[string]string{"username": me, "defaultJitsiUrl": a.jitsiURL}
 	// Where to subscribe (the ntfy app) for calls while Quple is closed.
 	if a.notifier.Enabled() {
 		topic, err := a.topics.Get(me)
@@ -147,18 +171,17 @@ func (a *App) handlePoll(w http.ResponseWriter, r *http.Request, me string) {
 }
 
 // handleVcall starts a call from the caller to another user (all of whose
-// devices ring), or to themselves (their other devices ring), on whichever
-// Jitsi Meet server the caller picks (the default if none). Jitsi servers
-// don't need any credentials from us: both sides just open the same room.
-// POST {"to": "bob", "jitsiUrl": "https://meet.jit.si", "device": "...", "name": "Mac"}
+// devices ring), or to themselves (their other devices ring), on our Jitsi
+// Meet server: both sides just open the same room. Older apps also send a
+// jitsiUrl, which is ignored; every app goes to the one in the answer.
+// POST {"to": "bob", "device": "...", "name": "Mac"}
 func (a *App) handleVcall(w http.ResponseWriter, r *http.Request, me string) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "POST only")
 		return
 	}
 	var body struct {
-		To       string `json:"to"`
-		JitsiURL string `json:"jitsiUrl"`
+		To string `json:"to"`
 		// The calling device (optional, but needed to call yourself).
 		Device string `json:"device"`
 		Name   string `json:"name"`
@@ -176,19 +199,12 @@ func (a *App) handleVcall(w http.ResponseWriter, r *http.Request, me string) {
 		writeError(w, http.StatusBadRequest, errNeedDevice.Error())
 		return
 	}
-	jitsiURL := a.defaultJitsiURL
-	if body.JitsiURL != "" {
-		if jitsiURL, err = normalizeJitsiURL(body.JitsiURL); err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-	}
 
 	a.store.Touch(me)
-	inv, joined := a.store.PlaceVcall(to, body.Device, body.Name, Invite{From: me, MeetingID: newMeetingID(), JitsiURL: jitsiURL})
+	inv, joined := a.store.PlaceVcall(to, body.Device, body.Name, Invite{From: me, MeetingID: newMeetingID(), JitsiURL: a.jitsiURL})
 	if joined {
 		// They were already calling us: that's their call, answered. Go
-		// straight into it (on their Jitsi server); nobody rings.
+		// straight into it; nobody rings.
 		writeJSON(w, http.StatusOK, map[string]any{"meetingId": inv.MeetingID, "jitsiUrl": inv.JitsiURL, "notified": false, "joined": true})
 		return
 	}
@@ -199,7 +215,7 @@ func (a *App) handleVcall(w http.ResponseWriter, r *http.Request, me string) {
 		if topic, err := a.topics.Get(to); err == nil {
 			a.notifier.Send(topic, Notification{
 				Title:    "Quple",
-				Message:  me + " is calling. Open Quple to answer.",
+				Message:  a.caller(me) + " is calling. Open Quple to answer.",
 				Click:    appURL,
 				Tags:     "telephone_receiver",
 				Priority: "5",
@@ -208,7 +224,7 @@ func (a *App) handleVcall(w http.ResponseWriter, r *http.Request, me string) {
 			notified = true
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"meetingId": inv.MeetingID, "jitsiUrl": jitsiURL, "notified": notified})
+	writeJSON(w, http.StatusOK, map[string]any{"meetingId": inv.MeetingID, "jitsiUrl": inv.JitsiURL, "notified": notified})
 }
 
 // writeVcallError answers for a call the caller can't touch.
@@ -318,7 +334,7 @@ func (a *App) handleHangUp(w http.ResponseWriter, r *http.Request, me string) {
 		if topic, err := a.topics.Get(missedBy); err == nil {
 			a.notifier.Send(topic, Notification{
 				Title:   "Quple",
-				Message: "Missed call from " + me,
+				Message: "Missed call from " + a.caller(me),
 				Click:   appURL,
 				Tags:    "telephone_receiver",
 			})

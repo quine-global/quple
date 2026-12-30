@@ -89,8 +89,8 @@ function takeRinging(id: string): Ringing | undefined {
   return r;
 }
 
-/** Rings for a call from `from`; calls back once: answered (with the call's id), or declined/unanswered. */
-export function ring(from: string, onAnswer: (callUUID: string) => void, onDecline: () => void): string {
+/** Rings for a call from `from` on the Quple server `server`; calls back once: answered (with the call's id), or declined/unanswered. */
+export function ring(from: string, server: string, onAnswer: (callUUID: string) => void, onDecline: () => void): string {
   const id = uuid();
   const timer = setTimeout(() => {
     if (takeRinging(id)) {
@@ -99,7 +99,7 @@ export function ring(from: string, onAnswer: (callUUID: string) => void, onDecli
     }
   }, RING_MS);
   ringing.set(id, { onAnswer, onDecline, timer });
-  RNCallKeep.displayIncomingCall(id, from, from, 'generic', true);
+  RNCallKeep.displayIncomingCall(id, from, `${from} (${server})`, 'generic', true);
   return id;
 }
 

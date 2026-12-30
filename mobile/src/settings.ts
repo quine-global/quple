@@ -1,12 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { DEFAULTS } from './config';
+import { OFFICIAL_SERVER, savedIssuer } from './servers';
 
 /** What the app remembers between launches. Nothing secret: the sign-in is in the Keychain (auth.ts). */
 export type Settings = {
-  identityUrl: string;
+  /** The Quple server: the one address people choose. */
   serverUrl: string;
-  /** The Jitsi Meet server of the last call placed; the next starts there. */
-  jitsiUrl: string;
+  /** Where that server says to sign in, as of when it was chosen. */
+  identityUrl: string;
 };
 
 const KEY = 'quple.settings';
@@ -16,20 +16,10 @@ export async function loadSettings(): Promise<Settings> {
   try {
     saved = JSON.parse((await AsyncStorage.getItem(KEY)) ?? '{}');
   } catch {}
-  return {
-    identityUrl: saved.identityUrl || DEFAULTS.identityUrl,
-    serverUrl: saved.serverUrl || DEFAULTS.serverUrl,
-    jitsiUrl: saved.jitsiUrl || '',
-  };
+  const serverUrl = saved.serverUrl || OFFICIAL_SERVER;
+  return { serverUrl, identityUrl: savedIssuer(serverUrl, saved.identityUrl) };
 }
 
 export async function saveSettings(settings: Settings): Promise<void> {
   await AsyncStorage.setItem(KEY, JSON.stringify(settings));
-}
-
-/** A URL as the user typed it, made comparable: no trailing slash, https:// assumed. */
-export function cleanUrl(url: string): string {
-  let u = url.trim().replace(/\/+$/, '');
-  if (u && !u.includes('://')) u = `https://${u}`;
-  return u;
 }

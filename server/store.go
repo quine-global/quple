@@ -14,7 +14,7 @@ import (
 type Invite struct {
 	From      string `json:"from"`
 	MeetingID string `json:"meetingId"`
-	// JitsiURL is the Jitsi Meet server the caller picked for this call.
+	// JitsiURL is the Jitsi Meet server this call happens on.
 	JitsiURL  string    `json:"jitsiUrl"`
 	CreatedAt time.Time `json:"createdAt"`
 	// delivered: the devices that have been given it ("" for apps that

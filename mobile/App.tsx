@@ -32,7 +32,8 @@ import { SignedOut, restore, signIn, signOut } from './src/auth';
 import { connected, finish, onHangUp, ring, setupCallKit, startOutgoing, stopRinging } from './src/callkit';
 import { POLL_MS } from './src/config';
 import { lastMedia, rememberMedia } from './src/media';
-import { Settings, cleanUrl, loadSettings, saveSettings } from './src/settings';
+import { cleanServer, findIssuer, serverName, OFFICIAL_SERVER } from './src/servers';
+import { Settings, loadSettings, saveSettings } from './src/settings';
 import { NOTIFIED_NO_ANSWER_MS, NO_ANSWER_MS, decide, peerEnded } from './src/watchdog';
 import { NTFY_APP_STORE_URL, dismissForThisLaunch, dismissedThisLaunch, isSetUp, markSetUp } from './src/notifications';
 
@@ -131,15 +132,16 @@ export default function App() {
           settings={settings}
           onCancel={() => setShowSettings(false)}
           onSave={async next => {
-            const identityChanged = next.identityUrl !== settings.identityUrl;
-            await saveSettings(next);
-            setSettings(next);
-            setShowSettings(false);
-            // A different identity server is a different account.
-            if (identityChanged && signedIn) {
+            // A different server is a different account. Sign out first: the
+            // new server must never be sent the old one's token.
+            const moved = next.serverUrl !== settings.serverUrl || next.identityUrl !== settings.identityUrl;
+            if (moved && signedIn) {
               await signOut();
               setSignedIn(false);
             }
+            await saveSettings(next);
+            setSettings(next);
+            setShowSettings(false);
           }}
           onSignOut={
             signedIn
@@ -160,6 +162,7 @@ export default function App() {
       <Shell c={c} dark={dark}>
         <SignInScreen
           c={c}
+          serverUrl={settings.serverUrl}
           error={error}
           onSignIn={async () => {
             setError('');
@@ -186,11 +189,6 @@ export default function App() {
         onSettings={() => setShowSettings(true)}
         onSignedOut={onSignedOut}
         onJoin={setMeeting}
-        onRemember={async jitsiUrl => {
-          const next = { ...settings, jitsiUrl };
-          setSettings(next);
-          await saveSettings(next);
-        }}
       />
     </Shell>
   );
@@ -206,14 +204,12 @@ function HomeScreen(props: {
   onSettings: () => void;
   onSignedOut: () => void;
   onJoin: (m: Meeting) => void;
-  onRemember: (jitsiUrl: string) => Promise<void>;
 }) {
   const { c, settings, onSignedOut, onJoin } = props;
   const api = useRef(new Api(settings.serverUrl)).current;
   const [me, setMe] = useState<Me | null>(null);
   const [contacts, setContacts] = useState<Contact[] | null>(null);
   const [target, setTarget] = useState('');
-  const [jitsi, setJitsi] = useState(settings.jitsiUrl);
   const [status, setStatus] = useState(props.notice);
   // Your calls on your other devices (the Mac), to move here.
   const [elsewhere, setElsewhere] = useState<ActiveCall[]>([]);
@@ -289,6 +285,7 @@ function HomeScreen(props: {
       };
       const id = ring(
         inv.from,
+        serverName(settings.serverUrl),
         callUUID => {
           stopWatching();
           onJoin({
@@ -328,7 +325,7 @@ function HomeScreen(props: {
           .catch(() => {});
       }, POLL_MS);
     },
-    [api, onJoin],
+    [api, onJoin, settings.serverUrl],
   );
 
   // Poll while the app is in the foreground: that's both "I'm online" and
@@ -374,11 +371,7 @@ function HomeScreen(props: {
     setStatus(`Calling ${to}…`);
     const callUUID = startOutgoing(to);
     try {
-      const server = jitsi.trim() ? cleanUrl(jitsi) : undefined;
-      const res = await api.call(to, server);
-      // Remember the server for next time, or forget it when the field was
-      // emptied: blank means the signaling server's default (ours).
-      await props.onRemember(server ?? '');
+      const res = await api.call(to);
       setStatus('');
       if (res.joined) {
         // They were calling us at the same time: the server answered their
@@ -453,16 +446,6 @@ function HomeScreen(props: {
           onChangeText={setTarget}
           onSubmitEditing={() => call(target)}
           returnKeyType="go"
-        />
-        <TextInput
-          style={[styles.input, { color: c.text, borderColor: c.border }]}
-          placeholder={`On server: ${me?.defaultJitsiUrl ?? 'default'}`}
-          placeholderTextColor={c.muted}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="url"
-          value={jitsi}
-          onChangeText={setJitsi}
         />
         <View style={styles.row}>
           <Button c={c} title="Call" onPress={() => call(target)} />
@@ -874,17 +857,21 @@ function CallScreen(props: { meeting: Meeting; serverUrl: string; onEnd: (notice
 
 function SignInScreen(props: {
   c: Colors;
+  serverUrl: string;
   error: string;
   onSignIn: () => Promise<void>;
   onSettings: () => void;
 }) {
-  const { c } = props;
+  const { c, serverUrl } = props;
   const [busy, setBusy] = useState(false);
+  const official = serverUrl === OFFICIAL_SERVER;
   return (
     <View style={styles.center}>
       <Text style={[styles.hero, { color: c.text }]}>Quple</Text>
       <Text style={[styles.muted, { color: c.muted, textAlign: 'center', marginBottom: 24 }]}>
-        Sign in with your Quine account. Your Quine username is what people call you by.
+        {official
+          ? 'Sign in with your Quine account. Your Quine username is what people call you by.'
+          : `Sign in to ${serverName(serverUrl)}. Your username there is what people call you by.`}
       </Text>
       {props.error ? <Text style={[styles.error, { color: c.error }]}>{props.error}</Text> : null}
       {busy ? (
@@ -892,7 +879,7 @@ function SignInScreen(props: {
       ) : (
         <Button
           c={c}
-          title="Sign in with Quine"
+          title={official ? 'Sign in with Quine' : 'Sign in'}
           onPress={async () => {
             setBusy(true);
             await props.onSignIn();
@@ -901,7 +888,7 @@ function SignInScreen(props: {
         />
       )}
       <Pressable onPress={props.onSettings} style={{ marginTop: 24 }}>
-        <Text style={[styles.link, { color: c.accent }]}>Advanced settings</Text>
+        <Text style={[styles.link, { color: c.accent }]}>Use a different server</Text>
       </Pressable>
     </View>
   );
@@ -915,38 +902,44 @@ function SettingsScreen(props: {
   onSignOut?: () => Promise<void>;
 }) {
   const { c, settings } = props;
-  const [identityUrl, setIdentityUrl] = useState(settings.identityUrl);
   const [serverUrl, setServerUrl] = useState(settings.serverUrl);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  // The server is asked where to sign in before it's saved.
+  const save = async () => {
+    setError('');
+    setBusy(true);
+    try {
+      const url = cleanServer(serverUrl);
+      const identityUrl = await findIssuer(url).catch(e => {
+        // The server we're already on, briefly down: keep what it said.
+        if (url === settings.serverUrl) return settings.identityUrl;
+        throw e;
+      });
+      await props.onSave({ ...settings, serverUrl: url, identityUrl });
+    } catch (e: any) {
+      setError(String(e?.message ?? e));
+      setBusy(false);
+    }
+  };
   const [copied, setCopied] = useState(false);
   return (
     <View style={{ padding: 16 }}>
       <Text style={[styles.title, { color: c.text, marginBottom: 16 }]}>Settings</Text>
-      <Text style={[styles.label, { color: c.muted }]}>Quine sign-in server (OIDC issuer)</Text>
+      <Text style={[styles.label, { color: c.muted }]}>Quple server</Text>
       <TextInput
         style={[styles.input, { color: c.text, borderColor: c.border }]}
         autoCapitalize="none"
         autoCorrect={false}
         keyboardType="url"
-        value={identityUrl}
-        onChangeText={setIdentityUrl}
-      />
-      <Text style={[styles.label, { color: c.muted }]}>Signaling server</Text>
-      <TextInput
-        style={[styles.input, { color: c.text, borderColor: c.border }]}
-        autoCapitalize="none"
-        autoCorrect={false}
-        keyboardType="url"
+        placeholder={OFFICIAL_SERVER}
+        placeholderTextColor={c.muted}
         value={serverUrl}
         onChangeText={setServerUrl}
       />
+      {error ? <Text style={[styles.error, { color: c.error }]}>{error}</Text> : null}
       <View style={styles.row}>
-        <Button
-          c={c}
-          title="Save"
-          onPress={() =>
-            props.onSave({ ...settings, identityUrl: cleanUrl(identityUrl), serverUrl: cleanUrl(serverUrl) })
-          }
-        />
+        <Button c={c} title={busy ? 'Checking…' : 'Save'} onPress={() => (busy ? undefined : save())} />
         <Button c={c} secondary title="Cancel" onPress={props.onCancel} />
       </View>
       {props.onSignOut ? (
