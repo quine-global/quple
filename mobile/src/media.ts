@@ -3,6 +3,7 @@
 // straight away.
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { permissions } from 'react-native-webrtc';
 
 export type Media = { audioMuted: boolean; videoMuted: boolean };
 
@@ -25,4 +26,15 @@ export function lastMedia(): Media {
 export function rememberMedia(change: Partial<Media>) {
   current = { ...current, ...change };
   AsyncStorage.setItem(KEY, JSON.stringify(current)).catch(() => {});
+}
+
+/**
+ * Asks for the microphone, then the camera, once you're signed in rather than
+ * in the middle of your first call. iOS only asks the first time.
+ */
+export async function askForMedia() {
+  try {
+    await permissions.request({ name: 'microphone' });
+    await permissions.request({ name: 'camera' });
+  } catch {}
 }

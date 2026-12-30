@@ -95,7 +95,9 @@ other and agree on a meeting room.
    patch-package on `npm install`). Each call starts with the mic and
    camera on or off as they were at the end of the last one, on that
    device (Quple's own muting for a move, and iOS turning the camera off
-   in the background, don't count).
+   in the background, don't count, nor on the desktop a mic or camera that
+   couldn't be opened). The first call starts with both on; the apps ask for
+   them right after sign-in. The desktop's call window hides Jitsi's logo.
 7. **Calls while Quple is closed.** Without VoIP push (a paid Apple
    account), the iPhone app only rings while it's open. So when a call is
    placed to someone whose app hasn't polled in the last 10 s, the server

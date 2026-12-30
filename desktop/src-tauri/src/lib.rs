@@ -1,5 +1,7 @@
 #[cfg(target_os = "linux")]
 mod flatpak_updater;
+#[cfg(target_os = "macos")]
+mod media_access;
 mod quine;
 #[cfg(target_os = "macos")]
 mod ring;
@@ -156,7 +158,8 @@ fn web_window<'a>(
 /// `window.APP`: `store` (Redux; a conference there means joined) and
 /// `conference.membersCount` (everyone, us included), and the mic and
 /// camera in `features/base/media` (video's `muted` is a bitmask of who
-/// muted it). Read every half second; the title only changes, and so only
+/// muted it; it's also set when the camera couldn't be opened, so `tracks`
+/// says whether each is really on). Read every half second; the title only changes, and so only
 /// reports, when the state does.
 ///
 /// It also makes the red button a plain hang-up, and closes the window on
@@ -170,12 +173,21 @@ fn web_window<'a>(
 ///   using …" notification. That notification only follows leaving (not a
 ///   dropped connection), so on seeing it, go to /quple-hung-up: leaving the
 ///   room's page is what closes the window (open_meeting's on_navigation).
+///
+/// And it hides Jitsi's logo (its `watermark`), which has no setting an app
+/// may pass in the URL.
 const MEETING_STATE_SCRIPT: &str = r#"
 (function () {
   if (window.top !== window) return;
   var left = false;
+  var style = null;
   setInterval(function () {
     try {
+      if (!style && document.head) {
+        style = document.createElement('style');
+        style.textContent = '.watermark { display: none !important; }';
+        document.head.appendChild(style);
+      }
       var app = window.APP;
       if (!app || !app.store || !app.conference) return;
       var state = app.store.getState();
@@ -196,11 +208,17 @@ const MEETING_STATE_SCRIPT: &str = r#"
         try { remotes = Math.max(0, app.conference.membersCount - 1); } catch (e) {}
       }
       var media = state['features/base/media'] || {};
+      var tracks = state['features/base/tracks'] || [];
+      var live = function (type) {
+        return tracks.some(function (t) { return t.local && t.mediaType === type && t.jitsiTrack && !t.muted; });
+      };
       var title = 'quple-state:' + JSON.stringify({
         joined: joined,
         remotes: remotes,
         audioMuted: !!(media.audio && media.audio.muted),
-        videoMuted: !!(media.video && media.video.muted)
+        videoMuted: !!(media.video && media.video.muted),
+        audioLive: live('audio'),
+        videoLive: live('video')
       });
       if (document.title !== title) document.title = title;
     } catch (e) {}
@@ -252,6 +270,8 @@ struct MeetingState {
     remotes: u32,
     audio_muted: bool,
     video_muted: bool,
+    audio_live: bool,
+    video_live: bool,
 }
 
 /// A meeting window closed, or Jitsi left the room (its hang-up button).
@@ -262,6 +282,14 @@ struct MeetingClosed {
 
 fn meeting_label(room: &str) -> String {
     format!("meeting-{room}")
+}
+
+/// Asks for the microphone and camera ahead of the first call (macOS; a
+/// no-op elsewhere, and once you've answered).
+#[tauri::command]
+fn ask_for_media() {
+    #[cfg(target_os = "macos")]
+    media_access::ask();
 }
 
 /// Ends a meeting: closes its window (the app hung up, or the call ended).
@@ -398,6 +426,8 @@ fn open_meeting(
                 remotes: v["remotes"].as_u64().unwrap_or(0) as u32,
                 audio_muted: v["audioMuted"].as_bool().unwrap_or(false),
                 video_muted: v["videoMuted"].as_bool().unwrap_or(false),
+                audio_live: v["audioLive"].as_bool().unwrap_or(false),
+                video_live: v["videoLive"].as_bool().unwrap_or(false),
             };
             let _ = app_title.emit_to("main", "meeting-state", state);
         })
@@ -573,6 +603,7 @@ pub fn run() {
             load_config,
             save_config,
             meeting_places,
+            ask_for_media,
             open_meeting,
             close_meeting,
             rejoin_meeting,

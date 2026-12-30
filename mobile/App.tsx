@@ -31,7 +31,7 @@ import { ActiveCall, Api, CallStatus, Contact, Invite, Me } from './src/api';
 import { SignedOut, restore, signIn, signOut } from './src/auth';
 import { connected, finish, onHangUp, ring, setupCallKit, startOutgoing, stopRinging } from './src/callkit';
 import { POLL_MS } from './src/config';
-import { lastMedia, rememberMedia } from './src/media';
+import { askForMedia, lastMedia, rememberMedia } from './src/media';
 import { cleanServer, findIssuer, serverName, OFFICIAL_SERVER } from './src/servers';
 import { Settings, loadSettings, saveSettings } from './src/settings';
 import { NOTIFIED_NO_ANSWER_MS, NO_ANSWER_MS, decide, peerEnded } from './src/watchdog';
@@ -222,6 +222,11 @@ function HomeScreen(props: {
       if (!done) setShowNotifications(true);
     });
   }, [me?.ntfyTopic]);
+
+  // Signed in: have iOS ask for the mic and camera now, not mid-call.
+  useEffect(() => {
+    if (me) askForMedia();
+  }, [!!me]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Takes a call over from another device: this one joins the room, and
   // the other leaves once it has (README "Moving a call").
