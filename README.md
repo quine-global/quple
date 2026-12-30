@@ -15,16 +15,17 @@ other and agree on a meeting room.
    `quple`). The app opens the sign-in page in the system browser. Your
    Quine username is what people call you by.
    **Contacts** are kept per person on the signaling server.
+   Each Quple server is a separate group: you call people on the server
+   you're on, and a username is only unique there.
 2. **Presence.** While the app is open, it polls the signaling server every
    few seconds, which doubles as "I'm online" and "did anyone call me?".
-3. **Calling.** You call someone by username, on whichever Jitsi Meet
-   server you like: meet.jit.si by default, or any other deployment (the
-   app remembers the last one you used). Jitsi servers need no credentials
-   from Quple, so nothing is set up on them. The signaling server mints a
-   meeting ID and your app opens a window at `<jitsi>/<meeting-id>`.
+3. **Calling.** You call someone by username. The call happens on the Quple
+   server's own Jitsi Meet (ours is jitsi.quineglobal.com), never the public
+   meet.jit.si. The signaling server mints a meeting ID and your app opens a
+   window at `<jitsi>/<meeting-id>`.
 4. **Receiving.** The callee's app sees the pending invite on its next poll,
-   shows an "Incoming call from X on <server>" prompt, and — if accepted —
-   opens the same meeting URL on the caller's chosen server. Jitsi Meet's
+   shows an "Incoming call from X on <Quple server>" prompt, and — if accepted —
+   opens the same meeting URL. Jitsi Meet's
    own WebRTC signaling (XMPP + the videobridge) takes it from there;
    Quple's server never touches media or call content, it only introduces
    two clients to the same room name.
@@ -128,15 +129,11 @@ server takes the caller's username (the token's `preferred_username`) from
 it, never from the request, and only accepts access tokens issued to Quple
 (`typ` Bearer, `azp` quple).
 
-meet.jit.si only starts a meeting once a signed-in user joins, so when the
-chosen server is meet.jit.si the app offers to sign you in to it (once; it's
-remembered).
-
 ```
    Caller's Quple                Signaling server              Callee's Quple
    --------------                ----------------              --------------
    POST /call            ----->  mint meetingId,
-   {to, jitsiUrl}
+   {to}
                                  queue invite for "to"
                          <-----  {meetingId, jitsiUrl}
    open window:
@@ -152,7 +149,7 @@ remembered).
 
 Both windows are now just two independent visitors to the same Jitsi Meet
 room — the same as if they'd both manually opened
-`https://meet.jit.si/quple-abc123` and shared the link.
+`https://jitsi.quineglobal.com/quple-abc123` and shared the link.
 
 ## Layout
 
@@ -170,13 +167,13 @@ quple/
 
 Quple doesn't build or serve jitsi-meet's frontend itself. It just navigates
 a window to a room URL on *some* Jitsi Meet deployment, the same way a
-browser tab would. By default that's the public `meet.jit.si`, which requires
-no infrastructure at all. Running your own deployment needs Prosody (XMPP),
-Jicofo, and JVB in addition to the web frontend in this repo — that's a
-separate, heavier project (see jitsi-meet's own `doc/quick-install.md` and
-`docker-compose` setup). The source is vendored here so it's easy to build a
-custom/branded frontend later; once one is running, just type its URL as the
-server when calling (or make it the signaling server's `DEFAULT_JITSI`).
+browser tab would. That's the Quple
+server's own Jitsi, stock and unforked: jitsi.quineglobal.com for ours
+(petersweb-infra docs/JITSI.md). Running one needs Prosody (XMPP), Jicofo,
+and JVB in addition to the web frontend; see Jitsi's own quick-install guide
+and `docker-compose` setup. Then make it the signaling server's
+`DEFAULT_JITSI`. The source can be kept here so it's easy to build a custom,
+branded frontend later.
 
 ## Running it
 
@@ -191,20 +188,26 @@ Self-hosting later means any OIDC provider with a public client `quple`
 that allows PKCE and a `http://127.0.0.1/callback` redirect on any port,
 issues `preferred_username` as a username like login.quineglobal.com's
 (3-32 of a-z, 0-9, `.`, `_`, `-`), and offers
-`offline_access`; Keycloak does all of that.
+`offline_access`; Keycloak does all of that. The iPhone app's redirect is
+`com.quineglobal.quple:/oauth`. Set it as the signaling server's `ISSUER`.
+It can't be login.quineglobal.com: the apps only sign in there for
+meet.quineglobal.com (or a server on localhost), since whoever runs a server
+sees its users' tokens.
 
 ### 2. Signaling server
 
 ```sh
 cd server
-go run .              # listens on :8080; set ADDR to change it
+DEFAULT_JITSI=https://jitsi.example.com go run .   # listens on :8080; set ADDR to change it
 ```
 
 `ISSUER` (default `https://login.quineglobal.com/realms/public`) is the
 identity server whose access tokens it accepts and `CLIENT_ID` (default
-`quple`) the app they must be issued to. Every endpoint needs `Authorization: Bearer <access token>`.
-`DEFAULT_JITSI` (default `https://meet.jit.si`) hosts calls that don't name a
-server, and `DATA_DIR` holds contacts and notification topics. `NTFY_URL` and
+`quple`) the app they must be issued to. Every endpoint
+but `/.well-known/quple` needs `Authorization: Bearer <access token>`.
+`DEFAULT_JITSI` (required) is your own Jitsi Meet server, where every call
+happens; the server won't start without it, or with meet.jit.si. `SERVER_NAME`
+(optional) names this server in call notifications. `DATA_DIR` holds contacts and notification topics. `NTFY_URL` and
 `NTFY_TOKEN` (one that may publish to `quple_*` topics) turn on call
 notifications for closed apps; without them there are none.
 
@@ -219,10 +222,10 @@ invites; contacts are kept in `DATA_DIR`.
 ### Local signaling server
 
 ```sh
-(cd server && ADDR=127.0.0.1:8090 go run .)
+(cd server && ADDR=127.0.0.1:8090 DEFAULT_JITSI=https://jitsi.quineglobal.com go run .)
 ```
 
-Then in the app's **Advanced settings** set the signaling server to
+Then in the app, **Use a different server** (or the gear icon) and enter
 `http://127.0.0.1:8090`. It still signs in at login.quineglobal.com.
 
 ### 3. Desktop app
@@ -245,9 +248,10 @@ cargo run
 On first launch you'll land on **Sign in with Quine**, which finishes in your
 browser and comes back to the app (RFC 8252: a one-shot listener on
 `127.0.0.1`). The refresh token is kept in the app's data dir, readable only
-by you; the webview only ever sees short-lived access tokens. The identity
-and signaling server URLs are under **Advanced settings**, and later the gear
-icon. The Jitsi server for a call is picked on the main screen.
+by you; the webview only ever sees short-lived access tokens. The Quple
+server is the one address there is to enter, under **Use a different server**
+and later the gear icon: the app asks it where to sign in
+(`/.well-known/quple`), and it says which Jitsi each call is on.
 
 On macOS Quple is a Dock app and a menu bar extra at once
 (`desktop/src-tauri/src/tray.rs`): closing its window only hides it, so
@@ -345,9 +349,6 @@ Either way, the app can't see or close the browser's tab, so:
   apply.
 - Hanging up only in the browser isn't seen: the other side ends the call
   after its own alone-in-the-room timeout.
-- meet.jit.si's sign-in happens in the browser (its sign-in page comes first
-  and goes straight on when the browser is signed in), so the app's own
-  "Sign in to meet.jit.si" isn't shown.
 
 The app id (the Tauri identifier, set by `TAURI_CONFIG` in the manifest) is
 `com.quineglobal.Quple` here rather than the Mac's `com.quple.desktop`, so
@@ -397,29 +398,29 @@ SDK's own sources don't type-check, so `types/` declares its API).
 ## Verification status
 
 - **`server/`**: `go vet`-clean, with HTTP-level tests for auth, calls on
-  the default and a caller-chosen Jitsi server (and refusal of non-http(s)
-  or otherwise odd server URLs), and contacts; the token check against a
+  the server's own Jitsi (whatever an older app asks for), refusal of
+  meet.jit.si and odd Jitsi URLs, and contacts; the token check against a
   fake Keycloak-shaped issuer (ID, refresh and other apps' tokens, other
   issuers, expired tokens and other keys are refused).
 - **`mobile/`**: type-checks, and builds for iPhone (Release, unsigned)
   with Xcode 27.2. Not yet run on a phone: sign-in, CallKit ringing and a
   Jitsi call need a device.
 - **`desktop/`**: builds with `cargo build` on macOS and runs. The Preact UI
-  (Quine sign-in, contacts, picking the server for a call, the meet.jit.si
-  sign-in prompt, incoming calls showing their server) is checked headlessly
+  (Quine sign-in, contacts, incoming calls showing their server) is checked headlessly
   against a mocked backend. The browser sign-in round trip in the real app
   hasn't been driven automatically.
 
 ## Server API
 
-All endpoints require `Authorization: Bearer <Quine access token>`; the
+All endpoints but the first require `Authorization: Bearer <Quine access token>`; the
 caller's username is the token's `preferred_username`.
 
 | Method & path                | Body                                   | Returns |
 |-------------------------------|-----------------------------------------|---------|
-| `GET /me`                     | —                                       | `{"username":"alice","defaultJitsiUrl":"https://meet.jit.si"}`, plus `"ntfyServer"` and `"ntfyTopic"` (yours, made on first use) when the server sends call notifications |
+| `GET /.well-known/quple`      | —                                       | `{"issuer":"https://login.quineglobal.com/realms/public"}` — where to sign in; needs no token |
+| `GET /me`                     | —                                       | `{"username":"alice","defaultJitsiUrl":"https://jitsi.quineglobal.com"}` (`defaultJitsiUrl` is for older apps), plus `"ntfyServer"` and `"ntfyTopic"` (yours, made on first use) when the server sends call notifications |
 | `POST /register`              | —                                       | `{"ok":true}` — marks you online |
-| `POST /call`                  | `{"to":"bob","jitsiUrl":"https://meet.jit.si","device":"…","name":"Mac"}` | `{"meetingId":…,"jitsiUrl":…,"notified":false}` — every device of `to` rings. `jitsiUrl` is optional (default `DEFAULT_JITSI`); `device` and `name` too, except to call yourself (`to` is you: your other devices ring; 400 without a device); `notified` when the callee's app was closed and they got a notification instead; `"joined": true` when `to` was already ringing you (a crossed call): that's their call, answered on your device, and nobody rings |
+| `POST /call`                  | `{"to":"bob","device":"…","name":"Mac"}` | `{"meetingId":…,"jitsiUrl":…,"notified":false}` — every device of `to` rings. `jitsiUrl` is always `DEFAULT_JITSI` (one sent by an older app is ignored); `device` and `name` are optional, except to call yourself (`to` is you: your other devices ring; 400 without a device); `notified` when the callee's app was closed and they got a notification instead; `"joined": true` when `to` was already ringing you (a crossed call): that's their call, answered on your device, and nobody rings |
 | `GET /poll[?device=…]`        | —                                       | `{"invites":[{"from":…,"meetingId":…,"jitsiUrl":…,"createdAt":…}]}` — also marks you online. Each invite comes once per device (apps without `device` share one), until it's answered, hung up or 2 minutes old. With `device`, also `"calls":[{"meetingId":…,"peer":…,"jitsiUrl":…,"device":"iPhone"}]`: your answered calls on your other devices, to move |
 | `GET /calls/{meetingId}[?device=…]` | —                                 | the same as a heartbeat's answer, without counting as one: for a device that's ringing (has the caller given up?). With `device`, also `answeredOn` (a device name) once another of your devices has answered: stop ringing, don't hang up |
 | `POST /calls/{meetingId}/heartbeat` | `{"device":"…","name":"iPhone","joined":true}` (optional) | `{"peer":"bob","peerSeenMsAgo":1200,"endedBy":"","peerEnded":false}` — sent every few seconds from a call screen; `peerSeenMsAgo` is `null` until the other side's call screen opens (not answered; the caller's call screen is up from the start), `endedBy` is who hung up and `peerEnded` whether it was the other side (what tells them apart in a call to yourself). With a device, also `movedTo`/`movedJoined` when the call is now on another of your devices (see "Moving a call"). Also marks you online. Only the call's two parties: 403 otherwise, 404 for unknown or long-idle calls |

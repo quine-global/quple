@@ -4,10 +4,10 @@
 // Everyone signs in with Quine (login.quineglobal.com), the one identity
 // server, and is known by their Quine username. Signed-in clients announce
 // themselves, keep a contact list, place calls, and poll for calls placed to
-// them. A call names the Jitsi Meet server it happens on - any one, picked by
-// the caller - and this server just tells the callee where to go. The meeting
-// itself (media, chat, etc.) happens entirely inside Jitsi Meet, which this
-// server never talks to.
+// them. Calls happen on this deployment's own Jitsi Meet server (DEFAULT_JITSI),
+// and this server just tells both sides where to go. The meeting itself (media,
+// chat, etc.) happens entirely inside Jitsi Meet, which this server never
+// talks to.
 //
 // Configuration (environment):
 //
@@ -15,7 +15,9 @@
 //	ISSUER         Quine identity server whose access tokens are accepted
 //	               (default https://login.quineglobal.com/realms/public)
 //	CLIENT_ID      app the tokens must be issued to (default quple)
-//	DEFAULT_JITSI  Jitsi Meet server for calls that don't name one (default https://meet.jit.si)
+//	DEFAULT_JITSI  the Jitsi Meet server every call happens on (required; your own)
+//	SERVER_NAME    this server's name in call notifications, like quple.example.com
+//	               (optional)
 //	DATA_DIR       contacts and notification topics (default ./data)
 //	NTFY_URL       ntfy server for call notifications to closed apps (optional)
 //	NTFY_TOKEN     token that may publish to quple_* topics there
@@ -32,7 +34,7 @@ func main() {
 	addr := envOr("ADDR", ":8080")
 	issuer := envOr("ISSUER", "https://login.quineglobal.com/realms/public")
 	dataDir := envOr("DATA_DIR", "data")
-	defaultJitsi, err := normalizeJitsiURL(envOr("DEFAULT_JITSI", "https://meet.jit.si"))
+	jitsiURL, err := normalizeJitsiURL(os.Getenv("DEFAULT_JITSI"))
 	if err != nil {
 		log.Fatalf("DEFAULT_JITSI: %v", err)
 	}
@@ -51,12 +53,14 @@ func main() {
 	}
 
 	app := &App{
-		verifier:        NewVerifier(issuer, envOr("CLIENT_ID", "quple")),
-		store:           NewStore(),
-		contacts:        contacts,
-		defaultJitsiURL: defaultJitsi,
-		topics:          topics,
-		notifier:        NewNotifier(os.Getenv("NTFY_URL"), os.Getenv("NTFY_TOKEN")),
+		verifier: NewVerifier(issuer, envOr("CLIENT_ID", "quple")),
+		issuer:   issuer,
+		name:     os.Getenv("SERVER_NAME"),
+		store:    NewStore(),
+		contacts: contacts,
+		jitsiURL: jitsiURL,
+		topics:   topics,
+		notifier: NewNotifier(os.Getenv("NTFY_URL"), os.Getenv("NTFY_TOKEN")),
 	}
 	if app.notifier.Enabled() {
 		log.Printf("call notifications through %s", app.notifier.url)
@@ -67,7 +71,7 @@ func main() {
 		w.Write([]byte("ok"))
 	}))
 
-	log.Printf("quple-server listening on %s, accepting tokens from %s, default Jitsi %s", addr, issuer, defaultJitsi)
+	log.Printf("quple-server listening on %s, accepting tokens from %s, calls on %s", addr, issuer, jitsiURL)
 	log.Fatal(http.ListenAndServe(addr, mux))
 }
 

@@ -2,7 +2,7 @@
 <!--
   The incoming-call panel on macOS: a small floating card in the top-right
   corner, like FaceTime's, over every app and Space. ring.rs opens it (one
-  window per ringing call) with window.QUPLE_CALL = {meetingId, from}, and
+  window per ringing call) with window.QUPLE_CALL = {meetingId, from, server}, and
   closes it when the call stops ringing. Its buttons go to the main window
   as a `call-panel` event, which answers or declines there.
 -->
@@ -17,7 +17,7 @@
       <div class="avatar" id="avatar"></div>
       <div class="who">
         <div class="name" id="name"></div>
-        <div class="kind">Quple Video</div>
+        <div class="kind" id="server"></div>
       </div>
       <button type="button" class="round decline" id="decline" title="Decline" aria-label="Decline">
         <svg viewBox="0 0 24 24" aria-hidden="true">

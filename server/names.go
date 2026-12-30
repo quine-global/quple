@@ -23,9 +23,10 @@ func normalizeUsername(s string) (string, error) {
 }
 
 // normalizeJitsiURL checks s is the base URL of a Jitsi Meet deployment, like
-// https://meet.jit.si, and returns it without a trailing slash. Any server
-// will do - the callee's app opens it, so it only has to be a plain http(s)
-// URL that can't smuggle anything else along.
+// https://jitsi.example.com, and returns it without a trailing slash: a plain
+// http(s) URL that can't smuggle anything else along. Never the public
+// meet.jit.si: it disconnects apps that embed it, and Quple's calls belong on
+// a server of its own.
 func normalizeJitsiURL(s string) (string, error) {
 	s = strings.TrimRight(strings.TrimSpace(s), "/")
 	if !strings.Contains(s, "://") {
@@ -34,7 +35,10 @@ func normalizeJitsiURL(s string) (string, error) {
 	u, err := url.Parse(s)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" ||
 		u.User != nil || u.RawQuery != "" || u.Fragment != "" || len(s) > 200 {
-		return "", errors.New("the server must be a Jitsi Meet URL, like https://meet.jit.si")
+		return "", errors.New("the server must be a Jitsi Meet URL, like https://jitsi.example.com")
+	}
+	if host := strings.TrimSuffix(strings.ToLower(u.Hostname()), "."); host == "meet.jit.si" {
+		return "", errors.New("Quple doesn't use meet.jit.si; run your own Jitsi Meet server")
 	}
 	return u.Scheme + "://" + strings.ToLower(u.Host) + u.EscapedPath(), nil
 }

@@ -144,12 +144,12 @@ fn panel_position(app: &AppHandle) -> (f64, f64) {
     (right - PANEL_WIDTH - PANEL_MARGIN, top + PANEL_MARGIN)
 }
 
-fn show_panel(app: &AppHandle, meeting_id: &str, from: &str) {
+fn show_panel(app: &AppHandle, meeting_id: &str, from: &str, server: &str) {
     let label = panel_label(meeting_id);
     if app.get_webview_window(&label).is_some() {
         return;
     }
-    let call = serde_json::json!({ "meetingId": meeting_id, "from": from });
+    let call = serde_json::json!({ "meetingId": meeting_id, "from": from, "server": server });
     let (x, y) = panel_position(app);
     let built = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("incoming.html".into()))
         .title(format!("Call from {from}"))
@@ -207,7 +207,7 @@ fn close_panel(app: &AppHandle, meeting_id: &str) {
 }
 
 /// Starts the ringtone and shows the call's panel. Main thread only.
-pub fn start(app: &AppHandle, meeting_id: &str, from: &str) {
+pub fn start(app: &AppHandle, meeting_id: &str, from: &str, server: &str) {
     SOUND.with(|cell| {
         let mut sound = cell.borrow_mut();
         if sound.is_none() {
@@ -223,7 +223,7 @@ pub fn start(app: &AppHandle, meeting_id: &str, from: &str) {
             }
         }
     });
-    show_panel(app, meeting_id, from);
+    show_panel(app, meeting_id, from, server);
 }
 
 /// Stops the ringtone and takes the call's panel down. Main thread only.
@@ -237,11 +237,11 @@ pub fn stop(app: &AppHandle, meeting_id: &str) {
 }
 
 /// A call rang out unanswered: leave a note in Notification Center.
-pub fn missed(meeting_id: &str, from: &str) {
+pub fn missed(meeting_id: &str, from: &str, server: &str) {
     let Some(center) = center() else { return };
     let content = UNMutableNotificationContent::new();
     content.setTitle(&NSString::from_str("Missed call"));
-    content.setBody(&NSString::from_str(&format!("{from} called you on Quple")));
+    content.setBody(&NSString::from_str(&format!("{from} called you on {server}")));
     let request = UNNotificationRequest::requestWithIdentifier_content_trigger(
         &NSString::from_str(&format!("missed-{meeting_id}")),
         &content,

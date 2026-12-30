@@ -38,8 +38,8 @@ func newNotifyingApp(t *testing.T) (*httptest.Server, chan published) {
 	}
 	app := &App{
 		verifier: fakeVerifier{}, store: NewStore(), contacts: contacts,
-		defaultJitsiURL: "https://meet.jit.si",
-		topics:          topics, notifier: NewNotifier(ntfy.URL, "tk_test"),
+		jitsiURL: "https://jitsi.quple.example",
+		topics:   topics, notifier: NewNotifier(ntfy.URL, "tk_test"),
 	}
 	mux := http.NewServeMux()
 	app.Routes(mux)
@@ -129,4 +129,13 @@ func TestNoMissedVcallOnceAnswered(t *testing.T) {
 	next(t, got)
 	do(t, srv, "dave", "POST", "/calls/"+vcall["meetingId"].(string)+"/hangup", "")
 	nothing(t, got)
+}
+
+func TestCallerIsNamedWithTheServer(t *testing.T) {
+	if got := (&App{}).caller("alice"); got != "alice" {
+		t.Errorf("no server name: %q", got)
+	}
+	if got := (&App{name: "quple.example.com"}).caller("alice"); got != "alice on quple.example.com" {
+		t.Errorf("with a server name: %q", got)
+	}
 }

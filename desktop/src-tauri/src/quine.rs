@@ -367,6 +367,11 @@ pub async fn quine_sign_in(
         let detail = param("error_description").unwrap_or(error);
         return Err(format!("Sign-in failed: {detail}"));
     }
+    // Who answered (RFC 9207; Keycloak says). A sign-in server that bounced us
+    // to another one's page must not get that one's code.
+    if param("iss").is_some_and(|iss| iss.trim_end_matches('/') != issuer.trim_end_matches('/')) {
+        return Err("The sign-in came from a different server than this one uses.".into());
+    }
     let code = param("code").ok_or("Sign-in response had no code.")?;
 
     let tokens = client
