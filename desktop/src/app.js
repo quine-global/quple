@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import htm from "htm";
 import { decide, peerEnded, NO_ANSWER_MS, NOTIFIED_NO_ANSWER_MS } from "./watchdog.js";
 import { cleanServer, findIssuer, savedIssuer, serverName, OFFICIAL_SERVER } from "./servers.js";
+import { nextMedia } from "./media.js";
+import { Licenses } from "./licenses.js";
 
 const html = htm.bind(h);
 const { invoke } = window.__TAURI__.core;
@@ -77,9 +79,9 @@ function lastMedia() {
     return { audioMuted: false, videoMuted: false };
   }
 }
-function rememberMedia(audioMuted, videoMuted) {
+function rememberMedia(media) {
   try {
-    localStorage.setItem(MEDIA_KEY, JSON.stringify({ audioMuted, videoMuted }));
+    localStorage.setItem(MEDIA_KEY, JSON.stringify(media));
   } catch {}
 }
 
@@ -135,6 +137,8 @@ function newWatch(inBrowser) {
     external: inBrowser,
     joined: inBrowser,
     remotes: 0,
+    // Whether the mic and camera have been on in this call (media.js).
+    worked: { audio: false, video: false },
     aloneSince: null,
     peerSince: null,
     status: null,
@@ -200,6 +204,10 @@ function App() {
     setMe(null);
     if (signedIn && config) loadMe();
   }, [signedIn, config && config.serverUrl]);
+  // Signed in: have macOS ask for the mic and camera now, not mid-call.
+  useEffect(() => {
+    if (me) invoke("ask_for_media").catch(() => {});
+  }, [!!me]);
 
   /** Signs out. */
   const signOut = useCallback(async () => {
@@ -578,10 +586,12 @@ function Dashboard({ me, api, server, inBrowser, onSettings }) {
       const c = activeRef.current;
       const w = watch.current;
       if (!c || !w || e.payload.room !== c.meetingId) return;
-      const { joined, remotes, audioMuted, videoMuted } = e.payload;
+      const { joined, remotes, audioMuted, videoMuted, audioLive, videoLive } = e.payload;
+      if (audioLive) w.worked.audio = true;
+      if (videoLive) w.worked.video = true;
       // Remember the mic and camera for the next call, but not Quple's own
       // muting when the call moves to your other device.
-      if (joined && !w.mutedForMove) rememberMedia(audioMuted, videoMuted);
+      if (joined && !w.mutedForMove) rememberMedia(nextMedia(lastMedia(), { audioMuted, videoMuted }, w.worked));
       // The other side just left the room: if they hung up, end now rather
       // than at the next poll (Jitsi would meanwhile tell you that you're the
       // moderator). Their hang-up may reach Quple's server just after they
@@ -895,6 +905,8 @@ function IncomingCall({ from, server, canAdd, onAdd, onAccept, onDecline }) {
 // ---- Settings ----------------------------------------------------------------
 
 function Settings({ config, me, onSave, onCancel, onSignOut }) {
+  const [showLicenses, setShowLicenses] = useState(false);
+  if (showLicenses) return html`<${Licenses} onBack=${() => setShowLicenses(false)} />`;
   return html`
     <section class="screen">
       <div class="card">
@@ -914,6 +926,7 @@ function Settings({ config, me, onSave, onCancel, onSignOut }) {
         <div class="button-row">
           <button type="button" class="secondary" onClick=${onSignOut}>Sign out</button>
         </div>
+        <p><button type="button" class="link-btn" onClick=${() => setShowLicenses(true)}>Open source licenses</button></p>
       </div>
     </section>
   `;

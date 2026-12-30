@@ -31,7 +31,8 @@ import { ActiveCall, Api, CallStatus, Contact, Invite, Me } from './src/api';
 import { SignedOut, restore, signIn, signOut } from './src/auth';
 import { connected, finish, onHangUp, ring, setupCallKit, startOutgoing, stopRinging } from './src/callkit';
 import { POLL_MS } from './src/config';
-import { lastMedia, rememberMedia } from './src/media';
+import { askForMedia, lastMedia, rememberMedia } from './src/media';
+import { LicensesScreen } from './src/LicensesScreen';
 import { cleanServer, findIssuer, serverName, OFFICIAL_SERVER } from './src/servers';
 import { Settings, loadSettings, saveSettings } from './src/settings';
 import { NOTIFIED_NO_ANSWER_MS, NO_ANSWER_MS, decide, peerEnded } from './src/watchdog';
@@ -222,6 +223,11 @@ function HomeScreen(props: {
       if (!done) setShowNotifications(true);
     });
   }, [me?.ntfyTopic]);
+
+  // Signed in: have iOS ask for the mic and camera now, not mid-call.
+  useEffect(() => {
+    if (me) askForMedia();
+  }, [!!me]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Takes a call over from another device: this one joins the room, and
   // the other leaves once it has (README "Moving a call").
@@ -805,6 +811,13 @@ function CallScreen(props: { meeting: Meeting; serverUrl: string; onEnd: (notice
           // SDK's on too, each call showed up twice.
           'call-integration.enabled': false,
           'pip.enabled': true,
+          // No use in a call between two.
+          'reactions.enabled': false,
+          'raise-hand.enabled': false,
+          'invite.enabled': false,
+          // The room's name is only a random ID.
+          'meeting-name.enabled': false,
+          'add-people.enabled': false,
         }}
         // (No onConferenceLeft: this SDK never calls it.)
         eventListeners={{
@@ -923,6 +936,8 @@ function SettingsScreen(props: {
     }
   };
   const [copied, setCopied] = useState(false);
+  const [showLicenses, setShowLicenses] = useState(false);
+  if (showLicenses) return <LicensesScreen c={c} onBack={() => setShowLicenses(false)} />;
   return (
     <View style={{ padding: 16 }}>
       <Text style={[styles.title, { color: c.text, marginBottom: 16 }]}>Settings</Text>
@@ -955,6 +970,9 @@ function SettingsScreen(props: {
         style={{ marginTop: 32 }}
       >
         <Text style={[styles.link, { color: c.accent }]}>{copied ? 'Copied' : 'Copy debug log'}</Text>
+      </Pressable>
+      <Pressable onPress={() => setShowLicenses(true)} style={{ marginTop: 32 }}>
+        <Text style={[styles.link, { color: c.accent }]}>Open source licenses</Text>
       </Pressable>
       <Text style={[styles.muted, { color: c.muted, marginTop: 16 }]}>
         Quple {getVersion()} (build {getBuildNumber()})

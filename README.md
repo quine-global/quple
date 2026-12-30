@@ -95,7 +95,11 @@ other and agree on a meeting room.
    patch-package on `npm install`). Each call starts with the mic and
    camera on or off as they were at the end of the last one, on that
    device (Quple's own muting for a move, and iOS turning the camera off
-   in the background, don't count).
+   in the background, don't count, nor on the desktop a mic or camera that
+   couldn't be opened). The first call starts with both on; the apps ask for
+   them right after sign-in. The desktop's call window hides Jitsi's logo.
+   Neither app shows Jitsi's reactions, raise hand, invite people or the
+   room's name.
 7. **Calls while Quple is closed.** Without VoIP push (a paid Apple
    account), the iPhone app only rings while it's open. So when a call is
    placed to someone whose app hasn't polled in the last 10 s, the server
@@ -206,7 +210,8 @@ identity server whose access tokens it accepts and `CLIENT_ID` (default
 `quple`) the app they must be issued to. Every endpoint
 but `/.well-known/quple` needs `Authorization: Bearer <access token>`.
 `DEFAULT_JITSI` (required) is your own Jitsi Meet server, where every call
-happens; the server won't start without it, or with meet.jit.si. `SERVER_NAME`
+happens (turn off its pre-join page: `prejoinConfig: { enabled: false }` in
+its `config.js`); the server won't start without it, or with meet.jit.si. `SERVER_NAME`
 (optional) names this server in call notifications. `DATA_DIR` holds contacts and notification topics. `NTFY_URL` and
 `NTFY_TOKEN` (one that may publish to `quple_*` topics) turn on call
 notifications for closed apps; without them there are none.
@@ -394,6 +399,13 @@ mkdir -p ipa/Payload && cp -R build/Build/Products/Release-iphoneos/QupleMobile.
 Unsigned on purpose: AltStore signs it with your Apple ID when it installs
 it (and again every 7 days). TypeScript: `npx tsc --noEmit` (the Jitsi
 SDK's own sources don't type-check, so `types/` declares its API).
+
+## Licenses page
+
+Both apps list the software they're built from under Settings › Open source
+licenses. The lists are generated, so they follow the dependencies:
+`desktop/src-tauri/build_licenses.rs` (from Cargo, plus `desktop/licenses/`)
+and `mobile/scripts/licenses.mjs` (from npm and CocoaPods).
 
 ## Verification status
 

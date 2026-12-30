@@ -219,15 +219,19 @@ async fn await_callback(listener: TcpListener) -> Result<Url, String> {
         }
 
         let failed = url.query_pairs().any(|(k, _)| k == "error");
+        let (title, detail) = if failed {
+            ("Sign-in didn't complete", "You can close this tab and try again in Quple.")
+        } else {
+            ("You're signed in to Quple", "You can close this tab.")
+        };
         let body = format!(
-            "<!doctype html><meta charset=utf-8><title>Quple</title>\
-             <body style=\"font:16px -apple-system,sans-serif;display:grid;place-items:center;height:90vh\">\
-             <p>{}</p>",
-            if failed {
-                "Sign-in didn't complete. You can close this tab and try again in Quple."
-            } else {
-                "You're signed in to Quple. You can close this tab."
-            }
+            "<!doctype html><html lang=en><meta charset=utf-8>\
+             <meta name=viewport content=\"width=device-width\"><meta name=color-scheme content=\"light dark\">\
+             <title>{title}</title>\
+             <body style=\"font:24px/1.4 -apple-system,system-ui,sans-serif;margin:0;padding:24px;box-sizing:border-box;\
+             min-height:100vh;display:grid;place-content:center;text-align:center\">\
+             <h1 style=\"font-size:44px;line-height:1.2;margin:0 0 12px\">{title}</h1>\
+             <p style=\"margin:0\">{detail}</p>"
         );
         let response = format!(
             "HTTP/1.1 200 OK\r\ncontent-type: text/html; charset=utf-8\r\ncontent-length: {}\r\n\
