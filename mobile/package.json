@@ -7,7 +7,7 @@
     "lint": "eslint .",
     "start": "react-native start",
     "test": "jest",
-    "postinstall": "patch-package"
+    "postinstall": "patch-package && node scripts/licenses.mjs"
   },
   "dependencies": {
     "@amplitude/analytics-react-native": "1.5.16",

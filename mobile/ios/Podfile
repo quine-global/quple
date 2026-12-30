@@ -40,4 +40,9 @@ target 'QupleMobile' do
       end
     end
   end
+
+  # The licenses page: again, now with the pods' licenses.
+  post_integrate do |_installer|
+    system('node', File.join(__dir__, '../scripts/licenses.mjs'), exception: true)
+  end
 end

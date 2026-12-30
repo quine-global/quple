@@ -4,6 +4,7 @@ import htm from "htm";
 import { decide, peerEnded, NO_ANSWER_MS, NOTIFIED_NO_ANSWER_MS } from "./watchdog.js";
 import { cleanServer, findIssuer, savedIssuer, serverName, OFFICIAL_SERVER } from "./servers.js";
 import { nextMedia } from "./media.js";
+import { Licenses } from "./licenses.js";
 
 const html = htm.bind(h);
 const { invoke } = window.__TAURI__.core;
@@ -904,6 +905,8 @@ function IncomingCall({ from, server, canAdd, onAdd, onAccept, onDecline }) {
 // ---- Settings ----------------------------------------------------------------
 
 function Settings({ config, me, onSave, onCancel, onSignOut }) {
+  const [showLicenses, setShowLicenses] = useState(false);
+  if (showLicenses) return html`<${Licenses} onBack=${() => setShowLicenses(false)} />`;
   return html`
     <section class="screen">
       <div class="card">
@@ -923,6 +926,7 @@ function Settings({ config, me, onSave, onCancel, onSignOut }) {
         <div class="button-row">
           <button type="button" class="secondary" onClick=${onSignOut}>Sign out</button>
         </div>
+        <p><button type="button" class="link-btn" onClick=${() => setShowLicenses(true)}>Open source licenses</button></p>
       </div>
     </section>
   `;

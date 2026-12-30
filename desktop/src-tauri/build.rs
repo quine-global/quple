@@ -1,4 +1,8 @@
+mod build_licenses;
+
 fn main() {
+    build_licenses::write();
+
     // The macOS app links Sparkle.framework (the updater), which the bundle
     // carries in Contents/Frameworks. A debug binary run outside the bundle
     // (`cargo run`) finds it where scripts/download-sparkle.sh put it instead.

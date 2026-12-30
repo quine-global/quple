@@ -225,6 +225,11 @@ const MEETING_STATE_SCRIPT: &str = r#"
   }, 500);
 })();
 "#;
+/// The meeting's buttons: Jitsi's own list (its TOOLBAR_BUTTONS) without
+/// raising a hand and inviting people, which make no sense in a call between
+/// two. A button that's left out loses its keyboard shortcut too.
+const MEETING_BUTTONS: &str = r#"["camera","chat","closedcaptions","desktop","download","embedmeeting","etherpad","feedback","filesharing","fullscreen","hangup","help","highlight","linktosalesforce","livestreaming","microphone","mute-everyone","mute-video-everyone","participants-pane","polls","profile","recording","security","select-background","settings","shareaudio","noisesuppression","sharedvideo","shortcuts","stats","tileview","toggle-camera","videoquality","whiteboard"]"#;
+
 const MEETING_STATE_PREFIX: &str = "quple-state:";
 
 /// On Linux, calls open in the browser instead of a meeting window, unless
@@ -292,6 +297,43 @@ fn ask_for_media() {
     media_access::ask();
 }
 
+/// The room's page, with the settings Quple wants there. Jitsi Meet reads
+/// config overrides from the URL fragment as `key=<JSON value>` pairs.
+///
+/// Not among them: skipping the pre-join page. Jitsi takes a link that does
+/// as "start without media", so that nobody's link can turn your camera on,
+/// and every call would start with the mic and camera off. The Jitsi server
+/// skips the page itself (`prejoinConfig.enabled: false` in its config.js).
+fn meeting_url(
+    jitsi_base: &str,
+    room: &str,
+    display_name: &str,
+    audio_muted: bool,
+    video_muted: bool,
+) -> Result<Url, String> {
+    let name_json = serde_json::to_string(display_name).map_err(|e| e.to_string())?;
+    let base = jitsi_base.trim().trim_end_matches('/');
+    let url = format!(
+        "{base}/{room}#userInfo.displayName={}\
+         &config.startWithAudioMuted={audio_muted}&config.startWithVideoMuted={video_muted}\
+         &config.disableReactions=true&config.disableInviteFunctions=true\
+         &config.hideConferenceSubject=true\
+         &config.toolbarButtons={}&config.disabledNotifications={}",
+        percent_encode(&name_json),
+        percent_encode(MEETING_BUTTONS),
+        // No "You're now a moderator" when the other side hangs up: the call
+        // ends then anyway.
+        percent_encode(r#"["notify.moderator"]"#)
+    );
+    Url::parse(&url).map_err(|_| format!("invalid meeting URL for {base}/{room}"))
+}
+
+/// The software Quple is built from, and its licenses (build_licenses.rs).
+#[tauri::command]
+fn licenses() -> &'static str {
+    include_str!(concat!(env!("OUT_DIR"), "/licenses.json"))
+}
+
 /// Ends a meeting: closes its window (the app hung up, or the call ended).
 #[tauri::command]
 fn close_meeting(app: tauri::AppHandle, room: String) -> Result<(), String> {
@@ -355,28 +397,13 @@ fn open_meeting(
         return Ok(());
     }
 
-    // Jitsi Meet reads config overrides from the URL fragment as
-    // `key=<JSON value>` pairs. Set the display name to the Quple username and
-    // skip the pre-join screen so the call starts straight away
-    // (`prejoinPageEnabled` is the older name some deployments still use).
     // The mic and camera start as they were at the end of the last call
-    // (app.js keeps that). No "You're now a moderator" when the other side
-    // hangs up: the call ends then anyway.
+    // (app.js keeps that), and on for the first.
     let display_name = display_name.trim();
     let audio_muted = audio_muted.unwrap_or(false);
     let video_muted = video_muted.unwrap_or(false);
     let in_browser = meeting_in_browser(&app);
-    let name_json = serde_json::to_string(display_name).map_err(|e| e.to_string())?;
-    let base = jitsi_base.trim_end_matches('/');
-    let url = format!(
-        "{base}/{room}#userInfo.displayName={}\
-         &config.prejoinConfig.enabled=false&config.prejoinPageEnabled=false\
-         &config.startWithAudioMuted={audio_muted}&config.startWithVideoMuted={video_muted}\
-         &config.disabledNotifications={}",
-        percent_encode(&name_json),
-        percent_encode(r#"["notify.moderator"]"#)
-    );
-    let url = Url::parse(&url).map_err(|_| format!("invalid meeting URL for {base}/{room}"))?;
+    let url = meeting_url(&jitsi_base, &room, display_name, audio_muted, video_muted)?;
 
     if in_browser {
         use tauri_plugin_opener::OpenerExt;
@@ -603,6 +630,7 @@ pub fn run() {
             load_config,
             save_config,
             meeting_places,
+            licenses,
             ask_for_media,
             open_meeting,
             close_meeting,
@@ -627,4 +655,20 @@ pub fn run() {
             }
             let _ = (app, event);
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_meeting_link_leaves_the_prejoin_page_to_the_server() {
+        let url = meeting_url("https://jitsi.example.com/", "quple-1", "al&ice", false, true).unwrap();
+        println!("{url}");
+        assert!(url.as_str().starts_with("https://jitsi.example.com/quple-1#userInfo.displayName=%22al%26ice%22&"));
+        assert!(url.as_str().contains("&config.startWithAudioMuted=false&config.startWithVideoMuted=true&"));
+        // Jitsi would start without the mic and camera (meeting_url).
+        assert!(!url.as_str().contains("prejoin"));
+        serde_json::from_str::<Vec<String>>(MEETING_BUTTONS).unwrap();
+    }
 }

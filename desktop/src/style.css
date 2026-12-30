@@ -350,6 +350,21 @@ button.link-btn {
   font-weight: 600;
 }
 
+.license {
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+
+.license .link-btn {
+  text-align: left;
+  margin-right: 8px;
+}
+
+.license pre {
+  font-size: 11px;
+  white-space: pre-wrap;
+}
+
 [hidden] {
   display: none !important;
 }

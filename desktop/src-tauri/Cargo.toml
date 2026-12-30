@@ -11,6 +11,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+# build_licenses.rs, for the licenses page.
+serde_json = "1"
 
 [dependencies]
 # macos-private-api: the incoming-call panel's transparent window
