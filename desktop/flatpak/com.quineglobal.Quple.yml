@@ -2,9 +2,8 @@
 # Quine Linux's Flatpak repo (.forgejo/workflows/flatpak.yml), which Quine
 # Linux preinstalls it from and updates it through.
 #
-# The app's Tauri identifier is com.quple.desktop (macOS); here it's
-# com.quineglobal.Quple, the Flatpak's ID, so the window's Wayland app id
-# matches the desktop file (TAURI_CONFIG, below).
+# The app's Tauri identifier (tauri.conf.json) is the Flatpak's ID too, so
+# the window's Wayland app id matches the desktop file.
 app-id: com.quineglobal.Quple
 runtime: org.gnome.Platform
 # GNOME's runtime has WebKitGTK (webkit2gtk-4.1), which Tauri draws with,
@@ -85,7 +84,6 @@ modules:
         - --share=network
       env:
         CARGO_HOME: /run/build/quple/cargo
-        TAURI_CONFIG: '{"identifier":"com.quineglobal.Quple"}'
         # The runners can be squeezed to 2 GB (zeus's memory balloon) while
         # an image build runs beside this: 8 rustc at once got killed.
         CARGO_BUILD_JOBS: '4'

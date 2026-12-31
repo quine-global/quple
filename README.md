@@ -355,9 +355,10 @@ Either way, the app can't see or close the browser's tab, so:
 - Hanging up only in the browser isn't seen: the other side ends the call
   after its own alone-in-the-room timeout.
 
-The app id (the Tauri identifier, set by `TAURI_CONFIG` in the manifest) is
-`com.quineglobal.Quple` here rather than the Mac's `com.quple.desktop`, so
-the window matches its desktop file.
+The app id (the Tauri identifier, in `tauri.conf.json`) is
+`com.quineglobal.Quple`, as on the Mac, so the window matches its desktop
+file. The Mac app's was `com.quple.desktop` up to 0.1.5; it moves that one's
+data over at startup (`desktop/src-tauri/src/old_id.rs`).
 
 ### 4. iPhone app (`mobile/`)
 
