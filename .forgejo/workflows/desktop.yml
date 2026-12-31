@@ -223,8 +223,12 @@ jobs:
               run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{appdir}}/Quple.app"]
             end
 
+            # com.quple.desktop was the app's identifier up to 0.1.5.
             zap trash: [
+              "~/Library/Application Support/com.quineglobal.Quple",
               "~/Library/Application Support/com.quple.desktop",
+              "~/Library/WebKit/com.quineglobal.Quple",
+              "~/Library/WebKit/com.quple.desktop",
             ]
           end
           CASK

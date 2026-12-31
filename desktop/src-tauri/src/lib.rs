@@ -2,6 +2,8 @@
 mod flatpak_updater;
 #[cfg(target_os = "macos")]
 mod media_access;
+#[cfg(target_os = "macos")]
+mod old_id;
 mod quine;
 #[cfg(target_os = "macos")]
 mod ring;
@@ -591,6 +593,8 @@ fn stop_ringing(app: tauri::AppHandle, meeting_id: String, from: String, server:
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "macos")]
+    old_id::move_data();
     let builder = tauri::Builder::default();
     // Updates through Sparkle, with Check for Updates… in the app menu.
     #[cfg(target_os = "macos")]
