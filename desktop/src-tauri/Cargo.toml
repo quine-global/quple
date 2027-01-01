@@ -39,7 +39,7 @@ block2 = "0.6"
 # Updates on Linux: Flatpak's portal over D-Bus, with GTK dialogs
 # (src/flatpak_updater.rs). Both already come with Tauri on Linux.
 [target.'cfg(target_os = "linux")'.dependencies]
-zbus = "5"
+zbus = "6"
 gtk = "0.18"
 # The meeting window's WebRTC and camera settings (open_meeting in lib.rs).
 webkit2gtk = { version = "2", features = ["v2_38"] }
